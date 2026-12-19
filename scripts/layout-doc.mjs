@@ -32,6 +32,7 @@ function describe(k) {
 let md = `# Suggested Stream Dock M18 layout\n\nThree pages of 5 x 3 keys. Use the M18's page buttons to switch pages. Page 1 is all you need to start; pages 2 and 3 are extras.\n\nTo set a key up in VSD Craft: drag the action from **Wizardly Flight Deck** in the action list onto the key, then pick the option shown after the colon in the key's settings panel.\n\n`;
 PAGES.forEach((p, i) => {
   md += `## Page ${i + 1}: ${p.name}\n\n![Page ${i + 1}](m18-page${i + 1}-${p.name.toLowerCase().replace(/\W+/g, '-')}.png)\n\n`;
+  md += `At the M18's real 64 x 64 pixels per key, blown up 3 times: [page ${i + 1} at real pixels](m18-page${i + 1}-real-pixels.png)\n\n`;
   md += '| | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |\n|---|---|---|---|---|---|\n';
   p.keys.forEach((row, r) => {
     md += `| **Row ${r + 1}** | ${row.map(describe).join(' | ')} |\n`;

@@ -47,7 +47,7 @@ The game makes a passphrase when telemetry turns on and saves it in your game pr
 
 | Key | Shows | Pressing it |
 |---|---|---|
-| **Game Link** | LINKED and your ship, or why it isn't linked (game off, telemetry off, passphrase not found or wrong) | Retries right away |
+| **Game Link** | LINKED and your ship, or why it isn't linked (game off, telemetry off, passphrase not found or wrong, another app using the game's port) | Retries right away |
 | **Boost** | Boost reserve: READY, SPOOL, BOOSTING, LOW, RECHARGE | Nothing. The game doesn't let apps boost |
 | **Ship Status** | Shields (with each shield face), hull, hydrogen fuel or quantum fuel, amber when low and red when critical | Nothing |
 | **Ship Switch** | The real state of gear, VTOL, lights, doors, door locks, power (all, engines, shields, weapons), decoupled, ESP, G-Safe, cruise, speed limiter, proximity assist, gravity and wind compensation, stability, control surfaces, IFCS core, night vision, gimbals, staggered fire, precision lines | Flips it. The border glows amber until the game confirms |
@@ -65,7 +65,7 @@ The Game Action list comes from the game itself, so it always matches what your 
 |---|---|---|
 | ![](docs/m18-page1-flight.png) | ![](docs/m18-page2-systems.png) | ![](docs/m18-page3-pilot-and-stream.png) |
 
-See [docs/LAYOUT.md](docs/LAYOUT.md) for every key and its setting.
+See [docs/LAYOUT.md](docs/LAYOUT.md) for every key and its setting. The M18's keys are 64 x 64 pixels, so the big numbers and words are what you read at a glance; the small second lines (ship name, units, mission title) are best read up close. The `docs/*-real-pixels.png` pictures show the pages at the M18's real pixels.
 
 ## Limitations
 
@@ -78,10 +78,10 @@ See [docs/LAYOUT.md](docs/LAYOUT.md) for every key and its setting.
 
 ## Privacy and data use
 
-- The plugin talks only to the game on your own PC, at `127.0.0.1` port 2942. It sends nothing over the internet, has no analytics and keeps no telemetry.
+- The plugin talks only to VSD Craft and to the game, both on your own PC (the game at `127.0.0.1`, port 2942 unless you change it). It sends nothing over the internet and has no analytics or usage tracking.
 - It reads your telemetry passphrase from your Star Citizen profile file (`attributes.xml`) so you don't have to copy it. If you type a passphrase in the settings instead, VSD Craft stores it with its other plugin settings on your PC.
 - To know whether the game is running, and which copy (LIVE or PTU) so it reads the right profile, it looks for `StarCitizen.exe` in the Windows process list (with `tasklist` and PowerShell's `Get-Process`). It reads nothing else about your PC.
-- It writes a small log to the plugin's `plugin\log` folder for troubleshooting (at most about 2 MB, older lines are dropped). The log never contains the passphrase. Deleting the plugin folder deletes it.
+- It writes a small log to the plugin's `plugin\log` folder for troubleshooting (at most about 2 MB, older lines are dropped). The log never contains the passphrase. With **Write a detailed log** on, it also keeps one whole telemetry frame every 10 seconds (with your player name left out), so a bug report shows what the game sent. Deleting the plugin folder deletes it.
 - It sends a game action only when you press a key. A key never triggers anything on its own.
 
 ## Support and privacy questions
@@ -97,6 +97,9 @@ npm install
 npm run build      # writes build/<plugin folder> and dist/ installers
 npm test           # unit tests (key faces, field readers, passphrase finder, settings panel)
 npm run e2e        # the built plugin against a fake VSD Craft and a fake game
+npm run fuzz       # random and hostile game frames, app messages and settings
+npm run soak       # 20 minutes with 15 keys, the game dropping every minute (Linux)
+npm run leak       # memory over 2 hours of game frames and 1,000 reconnects (about 5 minutes)
 ```
 
 `src/` is the plugin, `src/pi/` the settings panel, `scripts/build.mjs` the build, and `test/lib/` the fake game (a gRPC server speaking the real telemetry schema) and fake VSD Craft.

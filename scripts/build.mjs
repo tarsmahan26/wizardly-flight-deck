@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
-import { zipSync, unzipSync, strToU8 } from 'fflate';
+import { zipSync, unzipSync } from 'fflate';
 import { pluginIcon, categoryIcon, actionIcon, ACTION_IDS } from './art.mjs';
 
 const require = createRequire(import.meta.url);

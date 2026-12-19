@@ -81,6 +81,7 @@ module.exports = {
   setLevel,
   addSecret,
   scrub,
+  enabled: (level) => LEVELS[level] >= state.level,
   debug: (...p) => write('debug', p),
   info: (...p) => write('info', p),
   warn: (...p) => write('warn', p),

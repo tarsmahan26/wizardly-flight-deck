@@ -7,7 +7,7 @@
   "CategoryIcon": "static/category.svg",
   "Icon": "static/plugin.svg",
   "URL": "https://youtube.com/@wizardlygaming",
-  "Version": "0.1.1",
+  "Version": "0.1.2",
   "CodePathWin": "plugin/index.js",
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
   "Software": { "MinimumVersion": "3.10.188.226" },

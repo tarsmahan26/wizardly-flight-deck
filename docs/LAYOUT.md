@@ -8,6 +8,8 @@ To set a key up in VSD Craft: drag the action from **Wizardly Flight Deck** in t
 
 ![Page 1](m18-page1-flight.png)
 
+At the M18's real 64 x 64 pixels per key, blown up 3 times: [page 1 at real pixels](m18-page1-real-pixels.png)
+
 | | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 |---|---|---|---|---|---|
 | **Row 1** | Game Link | Ship Status: Shields | Ship Status: Hull | Ship Status: Hydrogen fuel | Ship Status: Quantum fuel |
@@ -18,6 +20,8 @@ To set a key up in VSD Craft: drag the action from **Wizardly Flight Deck** in t
 
 ![Page 2](m18-page2-systems.png)
 
+At the M18's real 64 x 64 pixels per key, blown up 3 times: [page 2 at real pixels](m18-page2-real-pixels.png)
+
 | | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 |---|---|---|---|---|---|
 | **Row 1** | Ship Switch: Ship power (all systems) | Ship Switch: Shield power | Ship Switch: Engine power | Ship Switch: Weapon power | Ship Switch: Decoupled mode |
@@ -27,6 +31,8 @@ To set a key up in VSD Craft: drag the action from **Wizardly Flight Deck** in t
 ## Page 3: Pilot and stream
 
 ![Page 3](m18-page3-pilot-and-stream.png)
+
+At the M18's real 64 x 64 pixels per key, blown up 3 times: [page 3 at real pixels](m18-page3-real-pixels.png)
 
 | | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 |---|---|---|---|---|---|

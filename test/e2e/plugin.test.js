@@ -296,6 +296,9 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
     const logText = fs.readFileSync(path.join(tmp, 'log', 'flightdeck.log'), 'utf8');
     assert.ok(logText.includes('telemetry: live'), 'the log records the link');
     for (const secret of [PASS, 'Regenerated-77', 'not-the-one']) assert.ok(!logText.includes(secret), `log leaked ${secret}`);
+    // The detailed log keeps a whole frame now and then, without the player's name.
+    assert.match(logText, /DEBUG frame \{"header"/);
+    assert.ok(!logText.includes('WizardlyGaming'), 'log holds the player name');
   });
 
   await t.test('the plugin exits when VSD Craft closes', async () => {

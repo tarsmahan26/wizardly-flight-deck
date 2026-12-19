@@ -49,6 +49,14 @@ function passphraseIn(xml) {
   return { missing: true };
 }
 
+// A profile as text: UTF-8 as the game writes it, or UTF-16 if an editor saved it that way.
+function readText(file) {
+  const bytes = fs.readFileSync(file);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.subarray(2).toString('utf16le');
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return Buffer.from(bytes.subarray(2)).swap16().toString('utf16le');
+  return bytes.toString('utf8').replace(/^\ufeff/, '');
+}
+
 // Case-insensitive child lookup, as Windows paths are.
 function child(dir, name) {
   try {
@@ -188,7 +196,7 @@ async function findPassphrase(opts = {}) {
     for (const file of profileFiles(root)) {
       let xml;
       try {
-        xml = fs.readFileSync(file, 'utf8');
+        xml = readText(file);
       } catch {
         continue;
       }

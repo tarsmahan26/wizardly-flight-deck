@@ -50,15 +50,23 @@ const telemetry = new Telemetry({ getConfig: config });
 const keys = new KeyManager({ host, telemetry });
 
 let lastReport = 0;
+let lastDump = 0;
 telemetry.on('status', () => {
   keys.drawAll();
   keys.pushStatus();
 });
-telemetry.on('frame', () => {
+// With the detailed log on, one whole frame every 10 seconds, so a bug report shows what the
+// game sent. The player's name is left out.
+const withoutName = (key, value) => (key === 'player_name' ? '(left out)' : value);
+telemetry.on('frame', (frame) => {
   const now = Date.now();
   if (keys.piContexts.size && now - lastReport > 2000) {
     lastReport = now;
     keys.pushStatus();
+  }
+  if (now - lastDump > 10000 && log.enabled('debug')) {
+    lastDump = now;
+    log.debug('frame', JSON.stringify(frame, withoutName));
   }
 });
 
