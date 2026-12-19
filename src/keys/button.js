@@ -10,9 +10,11 @@ const { C } = svg;
 
 const FLASH_MS = 600;
 
+const actionOf = (settings) => (typeof settings.gameAction === 'string' ? settings.gameAction : '');
+
 function labelOf(settings) {
-  const custom = (settings.label || '').trim();
-  return (custom || actions.labelFor(settings.gameAction)).toUpperCase();
+  const custom = typeof settings.label === 'string' ? settings.label.trim() : '';
+  return (custom || actions.labelFor(actionOf(settings))).toUpperCase();
 }
 
 module.exports = {
@@ -20,7 +22,7 @@ module.exports = {
   defaults: { gameAction: 'v_flightready', label: '', holdMs: 0 },
   render(view) {
     const s = view.settings;
-    const name = s.gameAction || '';
+    const name = actionOf(s);
     const label = labelOf(s);
     const confirm = actions.HOLD_TO_CONFIRM.has(name);
     const now = view.now;
@@ -77,7 +79,7 @@ module.exports = {
     return svg.key(body, { width: view.w, height: view.h, border: edge, borderWidth: local.okUntil > now || local.failUntil > now ? 4 : 2 });
   },
   keyDown(ctx) {
-    const name = ctx.settings.gameAction;
+    const name = actionOf(ctx.settings);
     if (!actions.HOLD_TO_CONFIRM.has(name)) return;
     ctx.local.holdingSince = Date.now();
     clearTimeout(ctx.local.confirmTimer);
@@ -88,7 +90,7 @@ module.exports = {
     }, actions.CONFIRM_MS);
   },
   async keyUp(ctx) {
-    const name = ctx.settings.gameAction;
+    const name = actionOf(ctx.settings);
     if (actions.HOLD_TO_CONFIRM.has(name)) {
       clearTimeout(ctx.local.confirmTimer);
       const confirmed = ctx.local.confirmed;

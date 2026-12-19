@@ -41,4 +41,7 @@ function idle(view, label, reason) {
 // Values keep showing while stale, greyed.
 const tint = (view, color) => (view.stale ? C.dim : color);
 
-module.exports = { linkWord, idle, border, tint, LINK_WORDS };
+// A table entry by a name from the settings, never an inherited one like "constructor".
+const own = (table, name) => (typeof name === 'string' && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined);
+
+module.exports = { linkWord, idle, border, tint, own, LINK_WORDS };

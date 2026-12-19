@@ -24,18 +24,24 @@ log.info(`Wizardly Flight Deck ${VERSION} starting on node ${process.version}`);
 let globals = {};
 function config() {
   const env = process.env.FLIGHTDECK_TELEMETRY_ADDR;
+  // The game takes ports 1024 to 65535; anything else in a settings file means the default.
+  const portOf = (v, fallback) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1024 && n <= 65535 ? n : fallback;
+  };
   let host = '127.0.0.1';
-  let port = Number(globals.port) || 2942;
+  let port = portOf(globals.port, 2942);
   if (env) {
     const [h, p] = env.split(':');
     host = h || host;
-    port = Number(p) || port;
+    port = portOf(p, port);
   }
+  const text = (v) => (typeof v === 'string' ? v : ''); // from a settings file: may be anything
   return {
     host,
     port,
-    passphrase: process.env.FLIGHTDECK_PASSPHRASE || globals.passphrase || '',
-    gameFolder: globals.gameFolder || '',
+    passphrase: process.env.FLIGHTDECK_PASSPHRASE || text(globals.passphrase),
+    gameFolder: text(globals.gameFolder),
   };
 }
 
@@ -58,8 +64,8 @@ telemetry.on('frame', () => {
 
 function applyGlobals(settings) {
   const before = JSON.stringify(config());
-  globals = settings || {};
-  if (globals.passphrase) log.addSecret(String(globals.passphrase).trim());
+  globals = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
+  if (typeof globals.passphrase === 'string') log.addSecret(globals.passphrase.trim());
   log.setLevel(globals.debugLog ? 'debug' : process.env.FLIGHTDECK_LOG || 'info');
   if (JSON.stringify(config()) !== before) {
     log.info('game link settings changed; reconnecting');

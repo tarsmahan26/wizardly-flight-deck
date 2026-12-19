@@ -20,8 +20,16 @@ const C = {
   purple: '#b37cff',
 };
 
+// Text for the markup. Characters XML can't hold at all (control codes, half of a surrogate
+// pair) are dropped, since one of them in a ship or place name would void the whole picture.
+// So are other invisible controls that would show as a box or flip the text around.
+const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const INVISIBLE = /[\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
 const esc = (s) =>
-  String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  String(s)
+    .replace(NOT_XML, '')
+    .replace(INVISIBLE, '')
+    .replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 const r1 = (n) => Math.round(n * 10) / 10;
 
@@ -66,7 +74,12 @@ function fitText(x, y, content, { max = 40, width = 128, min = 9, ...rest } = {}
 
 // Splits text over up to `lines` lines of about `perLine` characters, breaking at spaces.
 function wrap(content, perLine, lines = 2) {
-  const words = String(content).split(/\s+/).filter(Boolean);
+  // A word too long to fit even in smaller type is cut into pieces.
+  const maxWord = Math.max(perLine, Math.floor(perLine * 1.8));
+  const words = String(content)
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((w) => (w.length > maxWord ? w.match(new RegExp(`.{1,${maxWord}}`, 'gu')) : [w]));
   const out = [];
   let line = '';
   for (const word of words) {
@@ -156,16 +169,18 @@ function segments(x, y, w, h, n, ratio, color, { gap = 3, track = C.track } = {}
 
 // Colours go out as rgb(): VSD Craft URL-decodes the image it gets, so a stray '#' is the
 // one character that could cut a picture short. rgb() can't be misread.
+// Only attribute values: a name on a key such as "Squad #ABC123" stays as it is.
 const toRgb = (svgText) =>
-  svgText.replace(/#([0-9a-fA-F]{6})\b/g, (_, hex) => {
+  svgText.replace(/="#([0-9a-fA-F]{6})"/g, (_, hex) => {
     const n = parseInt(hex, 16);
-    return `rgb(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255})`;
+    return `="rgb(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255})"`;
   });
 
 // The full key: background, panel, optional coloured border, then the body.
 function key(body, { width = 144, height = 144, border = C.edge, borderWidth = 2, panel = C.panel } = {}) {
-  const w = Math.round(width) || 144;
-  const h = Math.round(height) || 144;
+  const size = (n) => (Number.isFinite(n) && n >= 16 && n <= 1024 ? Math.round(n) : 144);
+  const w = size(width);
+  const h = size(height);
   return toRgb(
     `<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny" width="${w}" height="${h}" viewBox="0 0 144 144">` +
       rect(0, 0, 144, 144, { fill: C.bg }) +

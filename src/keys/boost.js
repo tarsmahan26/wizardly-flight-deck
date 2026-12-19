@@ -46,7 +46,7 @@ module.exports = {
     color = tint(view, color);
 
     const shown = p === 'spool' ? b.output : b.reserves;
-    const value = `${Math.round(Math.max(0, Math.min(1, shown)) * 100)}%`;
+    const value = Number.isFinite(shown) ? `${Math.round(Math.max(0, Math.min(1, shown)) * 100)}%` : '\u2014';
     const body =
       svg.ring(72, 70, 50, shown, color, { width: 10 }) +
       svg.fitText(72, 84, value, { max: 36, width: 74, fill: tint(view, C.text) }) +

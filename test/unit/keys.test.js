@@ -107,6 +107,9 @@ test('faces say why there is nothing to show', () => {
   assert.deepEqual(textsOf(draw('readout', { field: 'fps' }, { state: 'live', frame: overTheWire({ header: { sequence: 1 }, game: { state: 'GAME_STATE_IN_GAME' } }) })), ['FPS', '\u2014', 'DEBUG OFF']);
   assert.deepEqual(textsOf(draw('link', {}, { state: 'telemetry-off' })), ['GAME LINK', 'TELEMETRY', 'TURN ON IN', 'OPTIONS']);
   assert.deepEqual(textsOf(draw('link', {}, { state: 'preview' })), ['GAME LINK', 'OFFLINE']);
+  assert.deepEqual(textsOf(draw('link', {}, { state: 'waiting', detail: 'No connection established. Last error: Protocol error' })), ['GAME LINK', 'LINKING', 'GAME STARTING']);
+  assert.deepEqual(textsOf(draw('link', {}, { state: 'error', detail: 'not the game' })), ['GAME LINK', 'LINK ERROR', 'PORT IN USE']);
+  assert.deepEqual(textsOf(draw('link', {}, { state: 'error', detail: 'INTERNAL' })), ['GAME LINK', 'LINK ERROR', 'SEE LOG']);
 });
 
 test('the default key pictures carry no link words', () => {

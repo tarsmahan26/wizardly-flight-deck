@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
+const http = require('node:http');
 const path = require('node:path');
 const { MockHost, sleep } = require('../lib/mock-host');
 const { startMockGame } = require('../lib/mock-game');
@@ -67,6 +68,7 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
       FLIGHTDECK_LOG_DIR: path.join(tmp, 'log'),
       FLIGHTDECK_LOG: 'debug',
       FLIGHTDECK_LAUNCH_GRACE_MS: '2500',
+      FLIGHTDECK_NOT_GAME_MS: '3000',
     },
   });
   for (const [ctx, type, settings] of KEYS) host.appear(ctx, type, settings);
@@ -265,6 +267,29 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
     host.appTerminated();
     await host.waitForText('k-link', 'GAME OFF', 12000);
     await host.waitForText('k-boost', 'GAME OFF', 2000);
+  });
+
+  await t.test('another app on the port reads PORT IN USE, not GAME STARTING', async () => {
+    const web = http.createServer((req, res) => res.end('not a game'));
+    await new Promise((resolve) => web.listen(port, '127.0.0.1', resolve));
+    try {
+      host.piOpen('k-link', 'link');
+      await host.press('k-link', 'link'); // retry now rather than at the next backoff
+      await host.waitForText('k-link', 'LINKING | GAME STARTING', 5000);
+      await host.waitForText('k-link', 'LINK ERROR | PORT IN USE', 12000);
+      await host.waitFor(() => {
+        const r = host.pi.get('k-link');
+        return r && r.link.state === 'error' && r.link.detail === 'not the game' && r.port === port;
+      }, 4000, 'a PORT IN USE report');
+      await host.waitForText('k-boost', 'LINK ERROR', 2000);
+      host.piClose('k-link', 'link');
+    } finally {
+      const closed = new Promise((resolve) => web.close(resolve));
+      web.closeAllConnections();
+      await closed;
+    }
+    await host.press('k-link', 'link');
+    await host.waitForText('k-link', 'GAME OFF', 8000);
   });
 
   await t.test('the log never holds the passphrase', async () => {

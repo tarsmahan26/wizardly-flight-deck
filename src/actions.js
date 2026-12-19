@@ -110,8 +110,8 @@ const HOLD_TO_CONFIRM = new Set(['v_self_destruct', 'v_eject', 'v_emergency_exit
 const CONFIRM_MS = 1500;
 
 function labelFor(name) {
-  if (!name) return 'ACTION';
-  if (LABELS[name]) return LABELS[name];
+  if (!name || typeof name !== 'string') return 'ACTION';
+  if (Object.prototype.hasOwnProperty.call(LABELS, name)) return LABELS[name];
   return name
     .replace(/^v_/, '')
     .replace(/^emote_/, '')

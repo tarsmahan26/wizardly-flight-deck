@@ -4,7 +4,7 @@
 
 const svg = require('../svg');
 const fields = require('../fields');
-const { idle, border, tint } = require('./common');
+const { idle, border, tint, own } = require('./common');
 const { C } = svg;
 
 function levelColor(v, spec) {
@@ -37,7 +37,7 @@ module.exports = {
   id: 'status',
   defaults: { field: 'shields' },
   render(view) {
-    const spec = fields.STATUS[view.settings.field] || fields.STATUS.shields;
+    const spec = own(fields.STATUS, view.settings.field) || fields.STATUS.shields;
     if (!view.hasFrame) return idle(view, spec.label);
     if (!fields.vehicle(view.frame)) return idle(view, spec.label, { word: 'NO SHIP', color: C.dim });
     const v = spec.get(view.frame);

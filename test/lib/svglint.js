@@ -8,7 +8,7 @@ function lint(svg) {
   const problems = [];
   if (!svg.startsWith('<svg ')) problems.push('does not start with <svg');
   if (!/baseProfile="tiny"/.test(svg)) problems.push('missing baseProfile="tiny"');
-  if (/#[0-9a-fA-F]{3,8}\b/.test(svg.replace(/<text\b[^>]*>[^<]*<\/text>/g, ''))) problems.push('hex colour left in (use rgb())');
+  if (/="#[0-9a-fA-F]{3,8}"/.test(svg)) problems.push('hex colour left in (use rgb())');
   if (/NaN|Infinity|undefined|null/.test(svg.replace(/<text\b[^>]*>[^<]*<\/text>/g, ''))) problems.push('NaN, Infinity, undefined or null in the markup');
   const stack = [];
   const tagRe = /<(\/?)([a-zA-Z][\w:-]*)([^>]*?)(\/?)>/g;

@@ -10,7 +10,8 @@
     "test": "node --test test/unit/*.test.js",
     "e2e": "node --test --test-concurrency=1 test/e2e/*.test.js",
     "preview": "node scripts/preview.mjs fonts preview && node scripts/layout-doc.mjs",
-    "docs": "node scripts/layout-doc.mjs"
+    "docs": "node scripts/layout-doc.mjs",
+    "fuzz": "node test/fuzz/frames.js 3000 && node test/fuzz/pi.js && node test/fuzz/host.js"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",

@@ -4,52 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { JSDOM } = require('jsdom');
-
-const PI = path.resolve(__dirname, '..', '..', 'build', 'com.wizardlygaming.streamdock.flightdeck.sdPlugin', 'propertyInspector');
-const PREFIX = 'com.wizardlygaming.streamdock.flightdeck.';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function openPanel(type, settings = {}) {
-  const html = fs.readFileSync(path.join(PI, 'index.html'), 'utf8').replace(/<script[^>]*><\/script>/g, '');
-  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/propertyInspector/index.html' });
-  const { window } = dom;
-  const sent = [];
-  class FakeSocket {
-    constructor(url) {
-      this.url = url;
-      this.readyState = 1;
-      FakeSocket.last = this;
-      setTimeout(() => this.onopen && this.onopen(), 0);
-    }
-    send(text) {
-      sent.push(JSON.parse(text));
-    }
-  }
-  window.WebSocket = FakeSocket;
-  window.eval(fs.readFileSync(path.join(PI, 'pi-data.js'), 'utf8'));
-  window.eval(fs.readFileSync(path.join(PI, 'pi.js'), 'utf8'));
-  const actionInfo = JSON.stringify({ action: PREFIX + type, context: 'key-ctx', device: 'M18', payload: { settings, coordinates: { row: 0, column: 0 } } });
-  window.connectElgatoStreamDeckSocket(28196, 'pi-uuid', 'registerPropertyInspector', JSON.stringify({ application: { language: 'en' } }), actionInfo);
-  const $ = (id) => window.document.getElementById(id);
-  const receive = (msg) => FakeSocket.last.onmessage({ data: JSON.stringify(msg) });
-  const change = (id, value) => {
-    const el = $(id);
-    if (el.type === 'checkbox') el.checked = value;
-    else el.value = value;
-    el.dispatchEvent(new window.Event('change'));
-  };
-  // Typing or pasting, without leaving the box (no change event).
-  const typeInto = (id, value) => {
-    const el = $(id);
-    el.value = value;
-    el.dispatchEvent(new window.Event('input'));
-  };
-  const lastOf = (event) => [...sent].reverse().find((m) => m.event === event);
-  return { window, $, sent, receive, change, typeInto, lastOf };
-}
+const { openPanel, sleep, PREFIX } = require('../lib/panel');
 
 test('the panel registers and asks for the shared settings and the link status', async () => {
   const p = openPanel('boost');
@@ -153,6 +108,26 @@ test("a pasted passphrase is saved without leaving the box, and a port the game 
   assert.equal(p.lastOf('setGlobalSettings').payload.port, 2950);
 });
 
+test('an edit is saved as typed even if the app sends the old settings meanwhile, and odd stored values are not shown', async () => {
+  const p = openPanel('link');
+  await sleep(10);
+  p.receive({ event: 'didReceiveGlobalSettings', payload: { settings: { passphrase: 'old-pass', port: '', gameFolder: '', debugLog: false } } });
+  p.change('passphrase', 'new-pass');
+  p.receive({ event: 'didReceiveGlobalSettings', payload: { settings: { passphrase: 'old-pass', port: '', gameFolder: '', debugLog: false } } });
+  await sleep(600);
+  assert.equal(p.lastOf('setGlobalSettings').payload.passphrase, 'new-pass');
+  assert.equal(p.lastOf('sendToPlugin').payload.settings.passphrase, 'new-pass');
+  // A broken settings file: nothing odd lands in the boxes, so nothing odd is saved back.
+  p.$('passphrase').blur();
+  p.receive({ event: 'didReceiveGlobalSettings', payload: { settings: { passphrase: { a: 1 }, port: 99999, gameFolder: 42, debugLog: 'yes' } } });
+  assert.equal(p.$('passphrase').value, '');
+  assert.equal(p.$('port').value, '');
+  assert.equal(p.$('gameFolder').value, '');
+  assert.equal(p.$('debugLog').checked, false);
+  p.receiveRaw('null'); // not an event: ignored
+  p.receive({ event: 'didReceiveSettings', payload: { settings: 'not settings' } });
+});
+
 test('the status box explains each link problem', async () => {
   const p = openPanel('link');
   await sleep(10);
@@ -169,6 +144,19 @@ test('the status box explains each link problem', async () => {
   assert.match(p.$('status-text').textContent, /no new data for 5 seconds/);
   status('game-off');
   assert.match(p.$('status-text').textContent, /isn't running/);
+  const portReport = (port) => p.receive({ event: 'sendToPropertyInspector', payload: { type: 'status', link: { state: 'error', detail: 'not the game' }, port, live: false, fromGame: false, actions: [] } });
+  portReport(2942);
+  assert.equal(p.$('status-text').textContent, "Another app is using port 2942, so the plugin can't reach the game there.");
+  assert.match(p.$('help').textContent, /Close the other app that uses port 2942/);
+  assert.equal(p.$('status-dot').className, 'dot red');
+  portReport(8080);
+  assert.match(p.$('status-text').textContent, /port 8080/);
+  assert.match(p.$('help').textContent, /Check the port under Advanced/);
+  portReport({ evil: '<img src=x onerror=alert(1)>' }); // a broken report must not reach the page as HTML
+  assert.match(p.$('status-text').textContent, /port 2942/);
+  assert.doesNotMatch(p.$('help').innerHTML, /<img/);
+  status('error', 'INTERNAL');
+  assert.match(p.$('status-text').textContent, /link failed/);
   p.$('retry').click();
   assert.deepEqual(p.lastOf('sendToPlugin').payload, { type: 'retry' });
 });

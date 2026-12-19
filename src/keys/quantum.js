@@ -8,7 +8,7 @@
 const svg = require('../svg');
 const fields = require('../fields');
 const fmt = require('../format');
-const { idle, border, tint } = require('./common');
+const { idle, border, tint, own } = require('./common');
 const { C } = svg;
 
 const PRESS_ACTIONS = {
@@ -88,7 +88,7 @@ module.exports = {
 
     const p = phase(q, fields.masterMode(view.frame), !!view.qtEtaSeen);
     const P = C.purple;
-    const dest = q.destination ? svg.wrap(q.destination.toUpperCase(), 13, 1)[0] : '';
+    const dest = (q.destination && svg.wrap(q.destination.toUpperCase(), 13, 1)[0]) || '';
     let body = svg.text(72, 30, 'QUANTUM', { size: 18, fill: C.label });
     let edge = border(view);
 
@@ -144,7 +144,7 @@ module.exports = {
     return svg.key(body, { width: view.w, height: view.h, border: view.dead ? C.red : edge });
   },
   async keyUp(ctx) {
-    const action = PRESS_ACTIONS[ctx.settings.press ?? 'toggle'];
+    const action = own(PRESS_ACTIONS, ctx.settings.press ?? 'toggle');
     if (action) await ctx.trigger(action);
   },
 };

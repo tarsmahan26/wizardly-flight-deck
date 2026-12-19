@@ -60,6 +60,7 @@ class Host extends EventEmitter {
         log.warn('host: unreadable message', err.message);
         return;
       }
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return; // not an event
       this.emit('message', msg);
     });
     this.ws.on('close', () => {

@@ -14,9 +14,9 @@ function overTheWire(frame) {
   return STREAM.responseDeserialize(STREAM.responseSerialize(gameShaped(frame)));
 }
 
-function fakeTelemetry({ state = 'live', frame = null, dead = false, contract = null, actions = null, actionsBlocked = false, qtEtaSeen = false, clockOffset = 0 } = {}) {
+function fakeTelemetry({ state = 'live', detail = '', frame = null, dead = false, contract = null, actions = null, actionsBlocked = false, qtEtaSeen = false, clockOffset = 0 } = {}) {
   return {
-    status: { state, detail: '' },
+    status: { state, detail },
     frame,
     dead,
     contract,

@@ -34,10 +34,32 @@ const FAIL_WORDS = {
   UNIMPLEMENTED: 'ACTIONS OFF',
 };
 
+const has = (table, name) => typeof name === 'string' && Object.prototype.hasOwnProperty.call(table, name);
+
 function typeOf(action) {
   const id = String(action || '').split('.').pop();
-  return TYPES[id] ? id : null;
+  return has(TYPES, id) ? id : null;
 }
+
+// A key's settings as VSD Craft stored them, checked against its type's defaults: a value of
+// the wrong kind (from an old or broken settings file) falls back to the default.
+function cleanSettings(mod, raw) {
+  const given = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = { ...given };
+  for (const [name, fallback] of Object.entries(mod.defaults)) {
+    let value = given[name];
+    if (typeof fallback === 'number' && typeof value === 'string' && value.trim() !== '') value = Number(value);
+    const ok = typeof value === typeof fallback && (typeof value !== 'number' || Number.isFinite(value));
+    out[name] = ok ? value : fallback;
+  }
+  return out;
+}
+
+// A key size VSD Craft reports, or the M18's 144 pixels.
+const keySize = (value, fallback = 144) => {
+  const n = Math.round(Number(value));
+  return n >= 16 && n <= 1024 ? n : fallback;
+};
 
 class KeyManager {
   constructor({ host, telemetry }) {
@@ -62,10 +84,13 @@ class KeyManager {
     const p = msg.payload || {};
     const mod = TYPES[type];
     const existing = this.keys.get(msg.context);
-    const key = existing || { context: msg.context, action: msg.action, type, local: {}, lastSvg: '', lastAt: 0 };
-    key.settings = { ...mod.defaults, ...(p.settings || {}) };
-    key.w = p.width || key.w || 144;
-    key.h = p.height || key.h || 144;
+    // The same key slot may come back holding another action: start that key afresh.
+    const same = existing && existing.type === type;
+    if (existing && !same && existing.local.confirmTimer) clearTimeout(existing.local.confirmTimer);
+    const key = same ? existing : { context: msg.context, action: msg.action, type, local: {}, lastSvg: '', lastAt: 0, w: existing && existing.w, h: existing && existing.h };
+    key.settings = cleanSettings(mod, p.settings);
+    key.w = keySize(p.width, key.w || 144);
+    key.h = keySize(p.height, key.h || 144);
     key.lastSvg = '';
     this.keys.set(msg.context, key);
     this.host.setTitle(msg.context, '');
@@ -80,11 +105,12 @@ class KeyManager {
 
   settings(msg) {
     const key = this.keys.get(msg.context);
-    if (!key) return this.appear(msg);
+    const type = typeOf(msg.action);
+    if (!key || (type && type !== key.type)) return this.appear(msg);
     const p = msg.payload || {};
-    key.settings = { ...TYPES[key.type].defaults, ...(p.settings || {}) };
-    if (p.width) key.w = p.width;
-    if (p.height) key.h = p.height;
+    key.settings = cleanSettings(TYPES[key.type], p.settings);
+    key.w = keySize(p.width, key.w);
+    key.h = keySize(p.height, key.h);
     if (key.local.confirmTimer) clearTimeout(key.local.confirmTimer);
     key.local = {};
     this.draw(key, true);
@@ -156,7 +182,7 @@ class KeyManager {
     const res = await this.telemetry.trigger(name, holdMs);
     if (res.ok) return true;
     if (res.reason === 'too-fast' || res.status === 'RATE_LIMITED') return false;
-    const word = FAIL_WORDS[res.status] || FAIL_WORDS[res.reason] || 'FAILED';
+    const word = (has(FAIL_WORDS, res.status) && FAIL_WORDS[res.status]) || (has(FAIL_WORDS, res.reason) && FAIL_WORDS[res.reason]) || 'FAILED';
     if (!quiet) this.host.showAlert(key.context);
     this.draw(key, true);
     return word;
@@ -167,7 +193,7 @@ class KeyManager {
     if (!key) return;
     const handler = TYPES[key.type][kind];
     if (!handler) return;
-    if (msg.payload && msg.payload.settings) key.settings = { ...TYPES[key.type].defaults, ...msg.payload.settings };
+    if (msg.payload && msg.payload.settings) key.settings = cleanSettings(TYPES[key.type], msg.payload.settings);
     try {
       await handler(this.pressContext(key));
     } catch (err) {
@@ -185,11 +211,12 @@ class KeyManager {
     return {
       type: 'status',
       link: t.status,
+      port: t.port,
       live: t.status.state === 'live',
       fromGame: t.actions.size > 0,
       actionsBlocked: t.actionsBlocked,
       ship: t.frame && t.frame.vehicle && t.frame.vehicle.state ? t.frame.vehicle.state.name || '' : '',
-      actions: list.map((a) => ({ ...a, label: actionsTable.labelFor(a.name), group: actionsTable.GROUP_NAMES[a.category] || a.category || 'Other' })),
+      actions: list.map((a) => ({ ...a, label: actionsTable.labelFor(a.name), group: (has(actionsTable.GROUP_NAMES, a.category) && actionsTable.GROUP_NAMES[a.category]) || a.category || 'Other' })),
     };
   }
 

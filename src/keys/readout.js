@@ -57,7 +57,7 @@ module.exports = {
       if (m.warn) color = view.tick ? C.red : C.amber;
     } else {
       const raw = spec.get(view.frame);
-      if (raw === undefined) return idle(view, spec.label, { word: missing(spec, view.frame), color: C.dim });
+      if (raw === undefined || Number.isNaN(raw)) return idle(view, spec.label, { word: missing(spec, view.frame), color: C.dim });
       value = spec.text(raw);
       if (spec.id === 'crimestat' && raw > 0) color = C.red;
       if (spec.id === 'armistice') color = raw ? C.green : C.amber;
@@ -75,8 +75,9 @@ module.exports = {
       body += svg.fitText(72, 92, String(value), { max: 46, width: 124, fill: tint(view, color) });
     }
     if (ratio !== undefined) body += svg.bar(22, 106, 100, 6, ratio, tint(view, C.cyan));
-    if (sub && !(spec.unit && String(value).endsWith(spec.unit))) {
-      body += svg.fitText(72, 128, svg.wrap(sub, 18, 1)[0], { max: 15, width: 120, fill: C.label });
+    const subLine = svg.wrap(sub, 18, 1)[0]; // nothing for a blank title
+    if (subLine && !(spec.unit && String(value).endsWith(spec.unit))) {
+      body += svg.fitText(72, 128, subLine, { max: 15, width: 120, fill: C.label });
     }
     return svg.key(body, { width: view.w, height: view.h, border: border(view) });
   },

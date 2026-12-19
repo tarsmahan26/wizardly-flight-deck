@@ -4,7 +4,7 @@
 
 const svg = require('../svg');
 const fields = require('../fields');
-const { idle, border, tint } = require('./common');
+const { idle, border, tint, own } = require('./common');
 const { C } = svg;
 
 const PRESS_ACTIONS = {
@@ -39,7 +39,7 @@ module.exports = {
     return svg.key(body, { width: view.w, height: view.h, border: border(view, spooling ? color : C.edge) });
   },
   async keyUp(ctx) {
-    const action = PRESS_ACTIONS[ctx.settings.press ?? 'cycle'];
+    const action = own(PRESS_ACTIONS, ctx.settings.press ?? 'cycle');
     if (action) await ctx.trigger(action);
   },
 };

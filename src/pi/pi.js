@@ -21,6 +21,9 @@
   var globalsTimer = null;
 
   var $ = function (id) { return document.getElementById(id); };
+  // Settings come from a file VSD Craft keeps; anything that isn't a plain object counts as empty.
+  function plain(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+  function own(table, name) { return typeof name === 'string' && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined; }
   function show(id, on) { $(id).hidden = !on; }
   function send(obj) {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
@@ -69,10 +72,10 @@
 
   function fillGrouped(select, items, value) {
     select.innerHTML = '';
-    var groups = {};
+    var groups = Object.create(null);
     var order = [];
     items.forEach(function (it) {
-      var g = it.group || '';
+      var g = String(it.group || '');
       if (!groups[g]) { groups[g] = []; order.push(g); }
       groups[g].push(it);
     });
@@ -147,8 +150,8 @@
 
   // The game's own action list when linked, else the built-in one.
   function actionList() {
-    if (report && report.actions && report.actions.length) return report.actions;
-    return DATA.offlineActions;
+    var list = report && Array.isArray(report.actions) ? report.actions.filter(function (a) { return a && typeof a.name === 'string' && a.name; }) : [];
+    return list.length ? list : DATA.offlineActions;
   }
 
   function isHoldable(name) {
@@ -159,8 +162,8 @@
 
   function labelFor(name) {
     var list = actionList();
-    for (var i = 0; i < list.length; i++) if (list[i].name === name && list[i].label) return list[i].label;
-    var known = DATA.labels && DATA.labels[name];
+    for (var i = 0; i < list.length; i++) if (list[i].name === name && typeof list[i].label === 'string' && list[i].label) return list[i].label;
+    var known = DATA.labels && own(DATA.labels, name);
     if (known) return known;
     return String(name || 'ACTION').replace(/^v_/, '').replace(/^emote_/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toUpperCase();
   }
@@ -169,19 +172,19 @@
     var sel = $('gameAction');
     var value = current('gameAction') || '';
     var list = actionList().slice().sort(function (a, b) {
-      return (a.group || '').localeCompare(b.group || '') || labelFor(a.name).localeCompare(labelFor(b.name));
+      return String(a.group || '').localeCompare(String(b.group || '')) || labelFor(a.name).localeCompare(labelFor(b.name));
     });
     var items = list.map(function (a) {
       var nice = labelFor(a.name);
       nice = (nice.charAt(0) + nice.slice(1).toLowerCase()).replace(/\b(atc|esp|qt|hud|ptt|vtol|nav|scm)\b/gi, function (w) { return w.toUpperCase(); });
-      return { id: a.name, group: a.group || 'Other', long: nice + '  (' + a.name + ')' };
+      return { id: a.name, group: typeof a.group === 'string' && a.group ? a.group : 'Other', long: nice + '  (' + a.name + ')' };
     });
     var known = items.some(function (it) { return it.id === value; });
     items.push({ id: '__custom', group: 'Other', long: 'Type an action name…' });
     fillGrouped(sel, items, known || !value ? value : '__custom');
     if (!known && value) $('customAction').value = value;
     show('row-custom', sel.value === '__custom');
-    $('label').value = settings.label || '';
+    $('label').value = typeof settings.label === 'string' ? settings.label : '';
     updateActionExtras();
     var fromGame = report && report.fromGame;
     $('list-note').textContent = fromGame
@@ -206,10 +209,12 @@
 
   // ---- Saving -------------------------------------------------------------------------
 
+  // What the player chose is saved, even if VSD Craft sends settings again in the meantime.
   function saveSettings() {
+    var toSave = Object.assign({}, settings);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      send({ event: 'setSettings', context: uuid, payload: settings });
+      send({ event: 'setSettings', context: uuid, payload: toSave });
     }, 150);
   }
 
@@ -226,26 +231,30 @@
 
   function readGlobals() {
     var port = parseInt($('port').value, 10);
-    globals = {
+    var toSave = {
       passphrase: $('passphrase').value.trim(),
       port: port >= 1024 && port <= 65535 ? port : '', // the game takes 1024 to 65535
       gameFolder: $('gameFolder').value.trim(),
       debugLog: $('debugLog').checked,
     };
+    globals = toSave;
     clearTimeout(globalsTimer);
     globalsTimer = setTimeout(function () {
-      send({ event: 'setGlobalSettings', context: uuid, payload: globals });
-      send({ event: 'sendToPlugin', action: action, context: uuid, payload: { type: 'globals', settings: globals } });
+      send({ event: 'setGlobalSettings', context: uuid, payload: toSave });
+      send({ event: 'sendToPlugin', action: action, context: uuid, payload: { type: 'globals', settings: toSave } });
     }, 400);
   }
 
   function showGlobals() {
     if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#link-section')) return;
-    $('passphrase').value = globals.passphrase || '';
-    $('port').value = globals.port || '';
-    $('gameFolder').value = globals.gameFolder || '';
-    $('debugLog').checked = !!globals.debugLog;
-    if (globals.port || globals.gameFolder || globals.debugLog) $('advanced').open = true;
+    var port = parseInt(globals.port, 10);
+    var hasPort = port >= 1024 && port <= 65535;
+    var folder = typeof globals.gameFolder === 'string' ? globals.gameFolder : '';
+    $('passphrase').value = typeof globals.passphrase === 'string' ? globals.passphrase : '';
+    $('port').value = hasPort ? String(port) : '';
+    $('gameFolder').value = folder;
+    $('debugLog').checked = globals.debugLog === true;
+    if (hasPort || folder || globals.debugLog === true) $('advanced').open = true;
   }
 
   // ---- Status from the plugin ---------------------------------------------------------
@@ -269,23 +278,25 @@
     '<li>Press <b>Retry link</b> below.</li></ol>';
 
   function renderStatus() {
-    var link = (report && report.link) || { state: 'starting' };
+    var link = report && report.link && typeof report.link === 'object' ? report.link : { state: 'starting' };
     var state = link.state;
     var dot = '';
     var text = '';
     var help = '';
     if (state === 'live') {
       dot = 'green';
-      text = 'Linked to Star Citizen' + (report.ship ? ', flying the ' + report.ship : '') + '.';
+      text = 'Linked to Star Citizen' + (typeof report.ship === 'string' && report.ship ? ', flying the ' + report.ship : '') + '.';
       if (report.actionsBlocked) {
         dot = 'amber';
         text += ' Game actions are off.';
         help = 'Keys can show data, but can\'t press anything. In the game options, set <b>Game Telemetry Actions</b> to <b>Yes</b>.';
       }
     } else {
-      var s = STATUS[state] || ['', 'Not linked.'];
+      var s = own(STATUS, state) || ['', 'Not linked.'];
       dot = s[0];
       text = s[1];
+      var port = Number(report && report.port) || 2942;
+      if (state === 'error' && link.detail === 'not the game') text = 'Another app is using port ' + port + ', so the plugin can\'t reach the game there.';
       if (state === 'game-off') help = 'Start the game. The keys light up by themselves once you are in.';
       if (state === 'telemetry-off') help = 'If the game is still loading, give it a minute. Otherwise:' + ENABLE_STEPS;
       if (state === 'no-passphrase') {
@@ -298,7 +309,11 @@
           : 'The plugin checks your game profile again every few seconds, so a passphrase you regenerated in the game is picked up by itself once the game saves it. ' +
             'If this stays red, click <b>Game Telemetry Passphrase</b> in the game options, copy it, and paste it in the box below.';
       }
-      if (state === 'error') help = 'If you changed the port in the game, set the same port under Advanced. Turning on the detailed log helps with bug reports.';
+      if (state === 'error') {
+        if (link.detail !== 'not the game') help = 'If you changed the port in the game, set the same port under Advanced. Turning on the detailed log helps with bug reports.';
+        else if (port === 2942) help = 'Close the other app that uses port 2942, then press <b>Retry link</b>. If you changed the game\'s telemetry port, set the same port under Advanced.';
+        else help = 'Check the port under Advanced. It must be the game\'s telemetry port, which is 2942 unless you changed it in the game.';
+      }
     }
     $('status-dot').className = 'dot' + (dot ? ' ' + dot : '');
     $('status-text').textContent = text;
@@ -311,12 +326,13 @@
   function onMessage(evt) {
     var msg;
     try { msg = JSON.parse(evt.data); } catch (e) { return; }
-    var p = msg.payload || {};
+    if (!msg || typeof msg !== 'object') return;
+    var p = plain(msg.payload);
     if (msg.event === 'didReceiveSettings') {
-      settings = p.settings || {};
+      settings = plain(p.settings);
       renderKeyOptions();
     } else if (msg.event === 'didReceiveGlobalSettings') {
-      globals = p.settings || {};
+      globals = plain(p.settings);
       gotGlobals = true;
       showGlobals();
     } else if (msg.event === 'sendToPropertyInspector') {
@@ -333,9 +349,9 @@
     uuid = inUuid;
     var info = {};
     try { info = typeof actionInfo === 'string' ? JSON.parse(actionInfo) : actionInfo || {}; } catch (e) { info = {}; }
-    action = info.action || '';
+    action = info && typeof info.action === 'string' ? info.action : '';
     type = action.indexOf(PREFIX) === 0 ? action.slice(PREFIX.length) : action.split('.').pop();
-    settings = (info.payload && info.payload.settings) || {};
+    settings = plain(info && info.payload && info.payload.settings);
     renderKeyOptions();
     renderStatus();
 

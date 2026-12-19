@@ -29,6 +29,9 @@ const LAUNCH_FAST_WINDOW_MS = 3 * 60 * 1000;
 const LAUNCH_GRACE_MS = Number(process.env.FLIGHTDECK_LAUNCH_GRACE_MS) || 3 * 60 * 1000;
 const REJECTED_POLL_MS = 3000; // how often to look for a new passphrase after the game refused one
 const BUSY_WAIT_MS = 1500; // the game refuses every call for about 1 s after bad passphrases
+// The port answers, but nothing on it speaks gRPC, for this long: another app has the port.
+// (The game can do this for a moment while its service starts.) Tests shorten it.
+const NOT_GAME_AFTER_MS = Number(process.env.FLIGHTDECK_NOT_GAME_MS) || 30 * 1000;
 
 function shortEnum(value, prefix) {
   if (value === undefined) return 'UNSPECIFIED'; // proto3 leaves the zero member out
@@ -45,7 +48,13 @@ function inPlay(frame) {
 
 function tcpOpen(host, port, timeoutMs = 1500) {
   return new Promise((resolve) => {
-    const socket = net.connect({ host, port });
+    let socket;
+    try {
+      socket = net.connect({ host, port });
+    } catch {
+      resolve(false); // a port number out of range
+      return;
+    }
     const done = (open) => {
       socket.removeAllListeners();
       socket.destroy();
@@ -68,6 +77,14 @@ function unary(client, method, request, metadata) {
 }
 
 const codeName = (code) => Object.keys(grpc.status).find((k) => grpc.status[k] === code) || String(code);
+
+// grpc-js writes these details itself when no gRPC server answered: the app on the port speaks
+// something else (a web server, say), or hung up. The game's own UNAVAILABLE ("no passphrase
+// yet") comes from the game and reads differently.
+function noGrpcServer(err) {
+  const details = err && typeof err.details === 'string' ? err.details : '';
+  return /^(?:No connection established|Received HTTP status code)/.test(details);
+}
 
 class Telemetry extends EventEmitter {
   // getConfig() returns { host, port, passphrase, gameFolder }; a blank passphrase means "find it".
@@ -102,9 +119,12 @@ class Telemetry extends EventEmitter {
     this.lastAutoReason = '';
     this.rejected = null; // the passphrase the game refused last; not sent again
     this.runningCheck = { at: 0, value: null };
+    this.noServerSince = 0; // when the port started answering without gRPC
+    this.port = 2942; // the port dialled last, for the settings panel
     this.wake = null;
     this.stream = null;
     this.watchdog = null;
+    this.looping = false;
   }
 
   get status() {
@@ -137,7 +157,18 @@ class Telemetry extends EventEmitter {
     if (this.running) return;
     this.running = true;
     this.watchdog = setInterval(() => this.checkStale(), 1000);
-    this.loop().catch((err) => log.error('telemetry loop crashed', err));
+    if (!this.looping) this.run();
+  }
+
+  // The connection loop. A bug in it must not end the link for good: log it and start over.
+  run() {
+    this.looping = true;
+    this.loop()
+      .catch((err) => log.error('telemetry loop crashed', err))
+      .finally(() => {
+        this.looping = false;
+        if (this.running) setTimeout(() => this.running && !this.looping && this.run(), 5000);
+      });
   }
 
   stop() {
@@ -160,6 +191,7 @@ class Telemetry extends EventEmitter {
   // Drop the current connection and start over, for example after the settings changed.
   restart() {
     this.generation += 1;
+    this.noServerSince = 0; // the port may have changed
     this.closeSession();
     this.kick();
   }
@@ -245,11 +277,13 @@ class Telemetry extends EventEmitter {
       const config = this.getConfig();
       const host = config.host || '127.0.0.1';
       const port = Number(config.port) || 2942;
+      this.port = port;
 
       const open = await tcpOpen(host, port);
       if (!this.running) break;
       if (generation !== this.generation) continue;
       if (!open) {
+        this.noServerSince = 0;
         const running = await this.gameIsRunning();
         if (running && Date.now() - this.launchedAt < LAUNCH_GRACE_MS) this.setStatus('waiting', 'starting');
         else this.setStatus(running ? 'telemetry-off' : 'game-off');
@@ -277,7 +311,8 @@ class Telemetry extends EventEmitter {
         continue;
       }
 
-      this.setStatus('connecting', pass.source);
+      // While retrying after a problem, keep showing it rather than flashing LINKING each time.
+      if (this.state.state !== 'waiting' && this.state.state !== 'error') this.setStatus('connecting', pass.source);
       const started = Date.now();
       const outcome = await this.session(host, port, pass, generation);
       if (!this.running) break;
@@ -313,6 +348,7 @@ class Telemetry extends EventEmitter {
         (res.actions || []).map((a) => [a.action_name, { category: a.category || '', holdable: !!a.holdable }]),
       );
       this.actionsBlocked = false;
+      this.noServerSince = 0;
       log.info('telemetry: game lists', this.actions.size, 'actions');
     } catch (err) {
       client.close();
@@ -366,6 +402,21 @@ class Telemetry extends EventEmitter {
 
   async handleRpcError(err, pass) {
     const code = err && err.code;
+    if (noGrpcServer(err)) {
+      // Something answers on the port without speaking gRPC. Right after launch that can be the
+      // game opening its service; if it lasts, another app has the port.
+      const now = Date.now();
+      if (!this.noServerSince) this.noServerSince = now;
+      if (now - this.noServerSince >= NOT_GAME_AFTER_MS) {
+        this.setStatus('error', 'not the game');
+        await this.sleep(this.backoff());
+      } else {
+        this.setStatus('waiting', err.details.replace(/\s*\(\d{4}-[^)]*\)/g, '')); // drop grpc-js's time stamp
+        await this.sleep(Math.min(this.backoff(), 5000)); // often enough to tell by about 30 s
+      }
+      return;
+    }
+    this.noServerSince = 0;
     if (code === grpc.status.UNAUTHENTICATED) {
       this.rejectPassphrase(pass);
       await this.sleep(1000);

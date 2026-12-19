@@ -15,6 +15,7 @@ const FACES = {
   connecting: { title: 'LINKING', color: C.cyan, hint: '' },
   waiting: { title: 'LINKING', color: C.cyan, hint: 'GAME STARTING' },
   error: { title: 'LINK ERROR', color: C.red, hint: 'SEE LOG' },
+  'not-the-game': { title: 'LINK ERROR', color: C.red, hint: 'PORT IN USE' }, // another app has the port
   stale: { title: 'STALE', color: C.amber, hint: 'NO DATA 5 S' },
   preview: { title: 'OFFLINE', color: C.dim, hint: '' },
 };
@@ -36,7 +37,9 @@ module.exports = {
   id: 'link',
   defaults: {},
   render(view) {
-    const face = view.live ? liveFace(view) : FACES[view.stale ? 'stale' : view.link.state] || FACES.starting;
+    let state = view.stale ? 'stale' : view.link.state;
+    if (state === 'error' && view.link.detail === 'not the game') state = 'not-the-game';
+    const face = view.live ? liveFace(view) : FACES[state] || FACES.starting;
     let warning = '';
     if (view.live && view.actionsBlocked) warning = 'ACTIONS OFF';
     else if (view.live && view.actionCount === 0) warning = 'ACTIONS OFF';
