@@ -22,8 +22,6 @@ It reads the game's own Telemetry API (added in Star Citizen Alpha 5.0), so the 
 5. Check: open the folder you just copied. `manifest.json` should be right inside it.
 6. Start VSD Craft again. **Wizardly Flight Deck** now shows in the action list on the right.
 
-The release also has a single-file package, `com.wizardlygaming.streamdock.flightdeck.sdPlugin`, the packed form Stream Dock plugins are shared in. You don't need it: the steps above are the sure way to install.
-
 To update, quit VSD Craft, delete the old plugin folder, and repeat the steps. To uninstall, quit VSD Craft and delete the folder.
 
 ## Turn on telemetry in the game
