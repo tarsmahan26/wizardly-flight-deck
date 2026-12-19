@@ -104,8 +104,21 @@ function exists(dir) {
 }
 
 // The running game's exe path, through PowerShell. Resolves null when the game isn't running.
+// The answer is kept for a minute (10 seconds while no game runs), as PowerShell takes a
+// moment to start.
+const EXE_CACHE_MS = 60000;
+const NO_EXE_CACHE_MS = 10000;
+let exeCache = { at: 0, value: null };
+
+function clearCache() {
+  exeCache = { at: 0, value: null };
+}
+
 function runningGameExe() {
   if (process.platform !== 'win32') return Promise.resolve(null);
+  const now = Date.now();
+  const keep = exeCache.value ? EXE_CACHE_MS : NO_EXE_CACHE_MS;
+  if (exeCache.at && now - exeCache.at < keep) return Promise.resolve(exeCache.value);
   const script =
     "Get-Process -Name StarCitizen,StarCitizenDev -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1 -ExpandProperty Path";
   return new Promise((resolve) => {
@@ -114,9 +127,10 @@ function runningGameExe() {
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
       { windowsHide: true, timeout: 8000 },
       (err, stdout) => {
-        if (err) return resolve(null);
-        const line = String(stdout || '').trim().split(/\r?\n/)[0];
-        resolve(line && /\.exe$/i.test(line) ? line : null);
+        const line = err ? '' : String(stdout || '').trim().split(/\r?\n/)[0];
+        const value = line && /\.exe$/i.test(line) ? line : null;
+        exeCache = { at: Date.now(), value };
+        resolve(value);
       },
     );
   });
@@ -138,6 +152,8 @@ function isGameRunning() {
   });
 }
 
+// Where to look, best first: the running game's own channel (LIVE, PTU...), as each channel
+// keeps its own passphrase, then the folder set in the settings, then the default install.
 async function candidateRoots({ gameFolder } = {}) {
   const roots = [];
   const add = (r) => {
@@ -146,9 +162,9 @@ async function candidateRoots({ gameFolder } = {}) {
   if (process.env.FLIGHTDECK_GAME_ROOTS) {
     for (const r of process.env.FLIGHTDECK_GAME_ROOTS.split(path.delimiter)) add(r);
   }
-  for (const r of rootsFromFolder(gameFolder)) add(r);
   const exe = await runningGameExe();
   if (exe) add(path.dirname(path.dirname(exe)));
+  for (const r of rootsFromFolder(gameFolder)) add(r);
   if (process.platform === 'win32') {
     for (const c of CHANNELS) {
       const dir = path.join(DEFAULT_INSTALL, c);
@@ -183,6 +199,8 @@ async function findPassphrase(opts = {}) {
 
 module.exports = {
   findPassphrase,
+  candidateRoots,
+  clearCache,
   passphraseIn,
   profileFiles,
   rootsFromFolder,

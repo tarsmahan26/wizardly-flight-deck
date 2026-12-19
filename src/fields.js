@@ -39,13 +39,18 @@ const ratio = (gauge) => (gauge && num(gauge, 'max') > 0 ? num(gauge, 'current')
 
 const SPACE_ALT = 1e6;
 
+// Whole numbers up to 99999, then 1.25M: quantum travel runs to hundreds of millions.
+const speedText = (v) => (Math.abs(v) < 1e5 ? f.fixed(v, 0) : f.compact(v, 2));
+
 const READOUTS = [
   // Flight
-  { id: 'speed', group: 'Flight', label: 'SPEED', long: 'Speed (m/s)', unit: 'm/s', get: (fr) => num(inst(fr), 'speed'), text: (v) => f.fixed(v, 0) },
-  { id: 'speed_kmh', group: 'Flight', label: 'SPEED', long: 'Speed (km/h)', unit: 'km/h', get: (fr) => num(inst(fr), 'speed'), text: (v) => f.compact(v * 3.6, 1) },
+  // The game sends m/s; the cockpit HUD reads km/h, so that is the default.
+  { id: 'speed', group: 'Flight', label: 'SPEED', long: 'Speed (km/h, like the HUD)', unit: 'km/h', get: (fr) => num(inst(fr), 'speed'), text: (v) => speedText(v * 3.6) },
+  { id: 'speed_ms', group: 'Flight', label: 'SPEED', long: 'Speed (m/s)', unit: 'm/s', get: (fr) => num(inst(fr), 'speed'), text: (v) => speedText(v) },
   {
     id: 'alt', group: 'Flight', label: 'ALT', long: 'Altitude (sea level)', unit: 'm',
-    get: (fr) => opt(inst(fr), 'altitude'),
+    // Only set near a planet: unset reads SPACE.
+    get: (fr) => { const i = inst(fr); if (!i) return undefined; return typeof i.altitude === 'number' ? i.altitude : Infinity; },
     text: (v) => (!f.finite(v) || Math.abs(v) >= SPACE_ALT ? 'SPACE' : Math.abs(v) >= 10000 ? `${f.fixed(v / 1000, 1)}k` : f.fixed(v, 0)),
   },
   {
@@ -72,13 +77,14 @@ const READOUTS = [
   { id: 'preset', group: 'Ship', label: 'PRESET', long: 'Active weapon group', get: (fr) => str(weapons(fr), 'preset_name'), text: (v) => v || f.DASH, isText: true },
 
   // Pilot
-  { id: 'uec', group: 'Pilot', label: 'aUEC', long: 'aUEC balance', get: (fr) => num(astate(fr), 'uec_balance'), text: (v) => f.compact(v, 2) },
+  // A balance of exactly 0 means the game hasn't sent it yet, not an empty wallet.
+  { id: 'uec', group: 'Pilot', label: 'aUEC', long: 'aUEC balance', get: (fr) => num(astate(fr), 'uec_balance'), text: (v) => (v ? f.compact(v, 2) : f.DASH) },
   { id: 'crimestat', group: 'Pilot', label: 'CRIMESTAT', long: 'CrimeStat', get: (fr) => num(astate(fr), 'crime_stat'), text: (v) => f.fixed(v, 0) },
   { id: 'health', group: 'Pilot', label: 'HEALTH', long: 'Health', unit: '%', get: (fr) => ratio(opt(vitals(fr), 'health')), text: f.percent },
   { id: 'oxygen', group: 'Pilot', label: 'OXYGEN', long: 'Blood oxygen', unit: '%', get: (fr) => ratio(opt(vitals(fr), 'oxygen')), text: f.percent },
   { id: 'body_temp', group: 'Pilot', label: 'BODY TEMP', long: 'Body temperature', unit: '\u00b0C', get: (fr) => { const g = opt(vitals(fr), 'body_temperature'); return g ? num(g, 'current') : undefined; }, text: (v) => f.fixed(v, 1) },
   { id: 'ext_temp', group: 'Pilot', label: 'OUTSIDE', long: 'Outside temperature', unit: '\u00b0C', get: (fr) => num(env(fr), 'external_temperature'), text: (v) => f.fixed(v, 0) },
-  { id: 'radiation', group: 'Pilot', label: 'RADIATION', long: 'Radiation', get: (fr) => num(env(fr), 'ambient_radiation_rate'), text: (v) => f.fixed(v, 2) },
+  { id: 'radiation', group: 'Pilot', label: 'RADIATION', long: 'Radiation', get: (fr) => num(env(fr), 'ambient_radiation_rate'), text: (v) => f.fixed(v, 3) },
   { id: 'location', group: 'Pilot', label: 'LOCATION', long: 'Location', get: (fr) => locationName(fr, 'local'), text: (v) => v || f.DASH, isText: true },
   { id: 'system', group: 'Pilot', label: 'SYSTEM', long: 'Star system', get: (fr) => locationName(fr, 'system'), text: (v) => v || f.DASH, isText: true },
   { id: 'jurisdiction', group: 'Pilot', label: 'LAW', long: 'Jurisdiction', get: (fr) => { const l = opt(astate(fr), 'location'); if (!l) return undefined; return (l.jurisdiction && l.jurisdiction.display_name) || ''; }, text: (v) => v || 'NONE', isText: true },
@@ -123,10 +129,10 @@ function locationName(fr, which) {
 // --- Ship status: a level with warning colours ------------------------------------------
 
 const STATUS = {
-  shields: { label: 'SHIELDS', long: 'Shields', get: (fr) => { const s = opt(vehicle(fr), 'shields'); return s ? num(s, 'level') : undefined; }, warn: 0.5, danger: 0.25 },
-  hull: { label: 'HULL', long: 'Hull', get: (fr) => opt(vehicle(fr), 'health'), warn: 0.6, danger: 0.3 },
-  h2_fuel: { label: 'FUEL', long: 'Hydrogen fuel', get: (fr) => num(inst(fr), 'hydrogen_fuel'), warn: 0.5, danger: 0.2 },
-  qt_fuel: { label: 'QT FUEL', long: 'Quantum fuel', get: (fr) => opt(inst(fr), 'quantum_fuel'), warn: 0.5, danger: 0.2 },
+  shields: { label: 'SHIELDS', long: 'Shields', none: 'NO SHIELDS', get: (fr) => { const s = opt(vehicle(fr), 'shields'); return s ? num(s, 'level') : undefined; }, warn: 0.5, danger: 0.25 },
+  hull: { label: 'HULL', long: 'Hull', none: 'NO DATA', get: (fr) => opt(vehicle(fr), 'health'), warn: 0.6, danger: 0.3 },
+  h2_fuel: { label: 'FUEL', long: 'Hydrogen fuel', none: 'NO DATA', get: (fr) => num(inst(fr), 'hydrogen_fuel'), warn: 0.5, danger: 0.2 },
+  qt_fuel: { label: 'QT FUEL', long: 'Quantum fuel', none: 'NO QT FUEL', get: (fr) => opt(inst(fr), 'quantum_fuel'), warn: 0.5, danger: 0.2 },
 };
 
 // Shield faces in the order the game sends them: front, back, left, right.
@@ -148,10 +154,12 @@ function deployState(value) {
     default: return 'unknown';
   }
 }
+// A flight setting: `enabled` is the pilot's switch and `active` whether it is in effect right
+// now (StarDeck reads them the same way). Only a missing section is unknown.
 const availability = (obj, key) => {
   if (!obj) return 'unknown';
   const a = obj[key];
-  if (!a) return 'off';
+  if (!a) return 'unknown';
   return a.enabled ? 'on' : 'off';
 };
 const onOff = (v) => (v === undefined ? 'unknown' : v ? 'on' : 'off');
