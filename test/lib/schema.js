@@ -30,6 +30,7 @@ function check(typeName, obj, where = typeName, parentName) {
   for (const [key, value] of Object.entries(obj)) {
     const field = type.fields[key];
     if (!field) throw new Error(`${where}.${key}: no such field in ${fullName}`);
+    if (value === undefined) continue; // not set
     const values = field.rule === 'repeated' ? value : [value];
     if (field.rule === 'repeated' && !Array.isArray(value)) throw new Error(`${where}.${key}: expected a list`);
     values.forEach((v, i) => {

@@ -39,17 +39,17 @@ module.exports = {
   render(view) {
     const spec = fields.STATUS[view.settings.field] || fields.STATUS.shields;
     if (!view.hasFrame) return idle(view, spec.label);
-    if (!view.frame.vehicle) return idle(view, spec.label, { word: 'NO SHIP', color: C.dim });
+    if (!fields.vehicle(view.frame)) return idle(view, spec.label, { word: 'NO SHIP', color: C.dim });
     const v = spec.get(view.frame);
-    if (v === undefined || !Number.isFinite(v)) return idle(view, spec.label, { word: 'NO DATA', color: C.dim });
+    if (v === undefined || !Number.isFinite(v)) return idle(view, spec.label, { word: spec.none || 'NO DATA', color: C.dim });
 
     const level = Math.max(0, Math.min(1, v));
     let color = levelColor(level, spec);
     const critical = level <= spec.danger;
-    if (critical && view.tick) color = '#7a1d1d';
+    if (critical && view.tick && !view.stale) color = '#7a1d1d';
     color = tint(view, color);
 
-    const isShield = view.settings.field === 'shields' || !view.settings.field;
+    const isShield = spec === fields.STATUS.shields;
     const faceList = isShield ? fields.shieldFaces(view.frame) : null;
     const showFaces = faceList && faceList.length >= 2;
     const body =

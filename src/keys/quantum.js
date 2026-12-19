@@ -82,7 +82,7 @@ module.exports = {
   phase,
   render(view) {
     if (!view.hasFrame) return idle(view, 'QUANTUM');
-    if (!view.frame.vehicle) return idle(view, 'QUANTUM', { word: 'NO SHIP', color: C.dim });
+    if (!fields.vehicle(view.frame)) return idle(view, 'QUANTUM', { word: 'NO SHIP', color: C.dim });
     const q = fields.quantum(view.frame);
     if (!q) return idle(view, 'QUANTUM', { word: 'NO DRIVE', color: C.dim });
 

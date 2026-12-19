@@ -27,7 +27,7 @@ const opt = (obj, key) => (obj ? obj[key] : undefined);
 
 const stripEnum = (prefix) => (value) => {
   if (value === undefined) return undefined;
-  if (typeof value !== 'string') return 'UNSPECIFIED';
+  if (typeof value !== 'string') return 'UNKNOWN'; // a number: a state newer than this plugin
   return value.startsWith(prefix) ? value.slice(prefix.length) : value;
 };
 // An enum inside a present message: absent means the zero member.
@@ -67,14 +67,14 @@ const READOUTS = [
 
   // Ship
   { id: 'ship', group: 'Ship', label: 'SHIP', long: 'Ship name', get: (fr) => str(vehicle(fr), 'name'), text: (v) => v || f.DASH, isText: true },
-  { id: 'shields', group: 'Ship', label: 'SHIELDS', long: 'Shield level', unit: '%', get: (fr) => { const s = opt(vehicle(fr), 'shields'); return s ? num(s, 'level') : undefined; }, text: f.percent },
+  { id: 'shields', group: 'Ship', label: 'SHIELDS', long: 'Shield level', unit: '%', none: 'NO SHIELDS', get: (fr) => { const s = opt(vehicle(fr), 'shields'); return s ? num(s, 'level') : undefined; }, text: f.percent },
   { id: 'hull', group: 'Ship', label: 'HULL', long: 'Hull health', unit: '%', get: (fr) => opt(vehicle(fr), 'health'), text: f.percent },
   { id: 'h2_fuel', group: 'Ship', label: 'FUEL', long: 'Hydrogen fuel', unit: '%', get: (fr) => num(inst(fr), 'hydrogen_fuel'), text: f.percent },
-  { id: 'qt_fuel', group: 'Ship', label: 'QT FUEL', long: 'Quantum fuel', unit: '%', get: (fr) => opt(inst(fr), 'quantum_fuel'), text: f.percent },
-  { id: 'decoys', group: 'Ship', label: 'FLARES', long: 'Decoy (flare) charges', get: (fr) => countermeasure(fr, 'DECOY'), text: (v) => f.fixed(v, 0) },
-  { id: 'noise', group: 'Ship', label: 'CHAFF', long: 'Noise (chaff) charges', get: (fr) => countermeasure(fr, 'NOISE'), text: (v) => f.fixed(v, 0) },
-  { id: 'weapons_ready', group: 'Ship', label: 'GUNS RDY', long: 'Weapons ready to fire', get: (fr) => weaponCount(fr, true), text: (v) => v },
-  { id: 'preset', group: 'Ship', label: 'PRESET', long: 'Active weapon group', get: (fr) => str(weapons(fr), 'preset_name'), text: (v) => v || f.DASH, isText: true },
+  { id: 'qt_fuel', group: 'Ship', label: 'QT FUEL', long: 'Quantum fuel', unit: '%', none: 'NO QT TANK', get: (fr) => opt(inst(fr), 'quantum_fuel'), text: f.percent },
+  { id: 'decoys', group: 'Ship', label: 'FLARES', long: 'Decoy (flare) charges', none: 'NO WEAPONS', get: (fr) => countermeasure(fr, 'DECOY'), text: (v) => f.fixed(v, 0) },
+  { id: 'noise', group: 'Ship', label: 'CHAFF', long: 'Noise (chaff) charges', none: 'NO WEAPONS', get: (fr) => countermeasure(fr, 'NOISE'), text: (v) => f.fixed(v, 0) },
+  { id: 'weapons_ready', group: 'Ship', label: 'GUNS RDY', long: 'Weapons ready to fire', none: 'NO WEAPONS', get: (fr) => weaponCount(fr, true), text: (v) => v },
+  { id: 'preset', group: 'Ship', label: 'PRESET', long: 'Active weapon group', none: 'NO WEAPONS', get: (fr) => str(weapons(fr), 'preset_name'), text: (v) => v || f.DASH, isText: true },
 
   // Pilot
   // A balance of exactly 0 means the game hasn't sent it yet, not an empty wallet.
@@ -132,7 +132,7 @@ const STATUS = {
   shields: { label: 'SHIELDS', long: 'Shields', none: 'NO SHIELDS', get: (fr) => { const s = opt(vehicle(fr), 'shields'); return s ? num(s, 'level') : undefined; }, warn: 0.5, danger: 0.25 },
   hull: { label: 'HULL', long: 'Hull', none: 'NO DATA', get: (fr) => opt(vehicle(fr), 'health'), warn: 0.6, danger: 0.3 },
   h2_fuel: { label: 'FUEL', long: 'Hydrogen fuel', none: 'NO DATA', get: (fr) => num(inst(fr), 'hydrogen_fuel'), warn: 0.5, danger: 0.2 },
-  qt_fuel: { label: 'QT FUEL', long: 'Quantum fuel', none: 'NO QT FUEL', get: (fr) => opt(inst(fr), 'quantum_fuel'), warn: 0.5, danger: 0.2 },
+  qt_fuel: { label: 'QT FUEL', long: 'Quantum fuel', none: 'NO QT TANK', get: (fr) => opt(inst(fr), 'quantum_fuel'), warn: 0.5, danger: 0.2 },
 };
 
 // Shield faces in the order the game sends them: front, back, left, right.
@@ -273,6 +273,7 @@ module.exports = {
   quantum,
   boost,
   vehicle,
+  debug,
   astate,
   stripEnum,
   enumIn,

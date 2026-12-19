@@ -1,11 +1,14 @@
 'use strict';
 // A stand-in for Star Citizen's telemetry service: the same gRPC service, the same
 // passphrase rule (authorization: Bearer <passphrase>), frames about 20 times a second from
-// the ship simulation, and game actions that change the simulation.
+// the ship simulation, shaped as the game's encoder sends them (zeros left out), and game
+// actions that change the simulation. A frozen game sends its last frame again and again,
+// as Star Citizen does while it builds no new one.
 
 const grpc = require('@grpc/grpc-js');
 const { v1 } = require('../../src/telemetry');
 const { ShipSim, ACTIONS } = require('./sim');
+const { gameShaped } = require('./wire');
 
 const SAME_ACTION_MS = 200;
 
@@ -21,6 +24,8 @@ function startMockGame({ passphrase = 'wizard-test-pass', actionsEnabled = true,
     actionsEnabled,
     port: 0,
     frozen: false,
+    // When set, a stream closes at once without a frame, as a game shutting down can do.
+    endStreamsAtOnce: false,
     streamsOpened: 0,
     authFailures: 0,
   };
@@ -56,14 +61,19 @@ function startMockGame({ passphrase = 'wizard-test-pass', actionsEnabled = true,
         return;
       }
       game.streamsOpened += 1;
+      if (game.endStreamsAtOnce) {
+        call.end();
+        return;
+      }
       streams.add(call);
       let last = Date.now();
+      let lastFrame = null;
       const timer = setInterval(() => {
         const now = Date.now();
         sim.tick(now - last);
         last = now;
-        if (game.frozen) return;
-        call.write(sim.frame());
+        if (!game.frozen || !lastFrame) lastFrame = gameShaped(sim.frame());
+        call.write(lastFrame);
       }, intervalMs);
       const stop = () => {
         clearInterval(timer);
@@ -80,6 +90,17 @@ function startMockGame({ passphrase = 'wizard-test-pass', actionsEnabled = true,
   game.regenerate = (next) => {
     game.passphrase = next;
     for (const call of [...streams]) call.emit('error', denied());
+  };
+
+  // Open streams end normally (status OK), as when the game drops its clients.
+  game.endStreams = () => {
+    for (const call of [...streams]) {
+      try {
+        call.end();
+      } catch {
+        // gone
+      }
+    }
   };
 
   game.stop = () =>

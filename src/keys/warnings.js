@@ -32,7 +32,7 @@ module.exports = {
     const one = fields.LAMPS.find((l) => l.id === lampId);
     const label = one ? one.label : 'WARNINGS';
     if (!view.hasFrame) return idle(view, label);
-    if (!view.frame.vehicle) return idle(view, label, { word: 'NO SHIP', color: C.dim });
+    if (!fields.vehicle(view.frame)) return idle(view, label, { word: 'NO SHIP', color: C.dim });
     const tick = view.tick && !view.stale;
 
     if (one) {

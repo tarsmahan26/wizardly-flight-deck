@@ -228,7 +228,7 @@
     var port = parseInt($('port').value, 10);
     globals = {
       passphrase: $('passphrase').value.trim(),
-      port: port >= 1 && port <= 65535 ? port : '',
+      port: port >= 1024 && port <= 65535 ? port : '', // the game takes 1024 to 65535
       gameFolder: $('gameFolder').value.trim(),
       debugLog: $('debugLog').checked,
     };
@@ -253,13 +253,13 @@
   var STATUS = {
     starting: ['', 'Starting up…'],
     'game-off': ['', 'Star Citizen isn\'t running.'],
-    'telemetry-off': ['amber', 'The game is running, but Game Telemetry is off.'],
+    'telemetry-off': ['amber', 'The game is running, but its telemetry link isn\'t open.'],
     'no-passphrase': ['amber', 'Can\'t find your telemetry passphrase.'],
     'bad-passphrase': ['red', 'The game turned down the passphrase.'],
     connecting: ['cyan', 'Connecting to the game…'],
     waiting: ['cyan', 'The game is still starting up. Waiting…'],
     error: ['red', 'The link failed. Something else may be using the port.'],
-    stale: ['amber', 'Linked, but no data for 5 seconds. The game may be loading.'],
+    stale: ['amber', 'Linked, but the game has sent no new data for 5 seconds. It may be busy or frozen.'],
   };
 
   var ENABLE_STEPS =
@@ -287,7 +287,7 @@
       dot = s[0];
       text = s[1];
       if (state === 'game-off') help = 'Start the game. The keys light up by themselves once you are in.';
-      if (state === 'telemetry-off') help = ENABLE_STEPS;
+      if (state === 'telemetry-off') help = 'If the game is still loading, give it a minute. Otherwise:' + ENABLE_STEPS;
       if (state === 'no-passphrase') {
         help = 'The plugin looks for it in your game profile. Make sure <b>Game Telemetry</b> is <b>Yes</b> in the game options, then press <b>Retry link</b>. ' +
           'If it still can\'t find it, click <b>Game Telemetry Passphrase</b> in the same options page, copy it, and paste it in the box below.';
@@ -295,7 +295,8 @@
       if (state === 'bad-passphrase') {
         help = link.detail === 'settings'
           ? 'The passphrase typed below doesn\'t match the game. Clear the box to let the plugin find it, or copy it again from the game options.'
-          : 'If you clicked <b>Regenerate</b> in the game, press <b>Retry link</b> so the plugin reads the new one.';
+          : 'The plugin checks your game profile again every few seconds, so a passphrase you regenerated in the game is picked up by itself once the game saves it. ' +
+            'If this stays red, click <b>Game Telemetry Passphrase</b> in the game options, copy it, and paste it in the box below.';
       }
       if (state === 'error') help = 'If you changed the port in the game, set the same port under Advanced. Turning on the detailed log helps with bug reports.';
     }
@@ -361,7 +362,16 @@
   $('label').addEventListener('change', readKeyOptions);
   $('holdMs').addEventListener('change', readKeyOptions);
 
-  ['passphrase', 'port', 'gameFolder'].forEach(function (id) { $(id).addEventListener('change', readGlobals); });
+  // Saved when the box loses focus, and also a moment after typing or pasting stops, so a
+  // pasted passphrase is kept even if the panel is closed straight away.
+  var typingTimer = null;
+  ['passphrase', 'port', 'gameFolder'].forEach(function (id) {
+    $(id).addEventListener('change', function () { clearTimeout(typingTimer); readGlobals(); });
+    $(id).addEventListener('input', function () {
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(readGlobals, 1500);
+    });
+  });
   $('debugLog').addEventListener('change', readGlobals);
   $('port').addEventListener('input', function () { this.value = this.value.replace(/[^0-9]/g, ''); });
   $('show-pass').addEventListener('click', function () {

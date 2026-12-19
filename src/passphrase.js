@@ -124,7 +124,7 @@ function runningGameExe() {
   return new Promise((resolve) => {
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      ['-NoProfile', '-NonInteractive', '-Command', script],
       { windowsHide: true, timeout: 8000 },
       (err, stdout) => {
         const line = err ? '' : String(stdout || '').trim().split(/\r?\n/)[0];
@@ -152,8 +152,9 @@ function isGameRunning() {
   });
 }
 
-// Where to look, best first: the running game's own channel (LIVE, PTU...), as each channel
-// keeps its own passphrase, then the folder set in the settings, then the default install.
+// Where to look. Each channel (LIVE, PTU...) keeps its own passphrase, so while the game runs
+// only its own channel counts. Otherwise: the folder set in the settings, then the default
+// install's channels.
 async function candidateRoots({ gameFolder } = {}) {
   const roots = [];
   const add = (r) => {
@@ -163,7 +164,11 @@ async function candidateRoots({ gameFolder } = {}) {
     for (const r of process.env.FLIGHTDECK_GAME_ROOTS.split(path.delimiter)) add(r);
   }
   const exe = await runningGameExe();
-  if (exe) add(path.dirname(path.dirname(exe)));
+  if (exe) {
+    // A running game takes only its own channel's passphrase: never offer it another one.
+    add(path.dirname(path.dirname(exe)));
+    return roots;
+  }
   for (const r of rootsFromFolder(gameFolder)) add(r);
   if (process.platform === 'win32') {
     for (const c of CHANNELS) {

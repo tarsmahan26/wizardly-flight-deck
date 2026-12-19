@@ -36,7 +36,7 @@ module.exports = {
   render(view) {
     if (!view.hasFrame) return idle(view, 'BOOST');
     const b = fields.boost(view.frame);
-    if (!b) return idle(view, 'BOOST', { word: view.frame.vehicle ? 'NO BOOST' : 'NO SHIP', color: C.dim });
+    if (!b) return idle(view, 'BOOST', { word: fields.vehicle(view.frame) ? 'NO BOOST' : 'NO SHIP', color: C.dim });
 
     const p = phase(b);
     const look = LOOK[p];

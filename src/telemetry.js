@@ -24,12 +24,15 @@ const SAME_ACTION_GAP_MS = 220; // the game rate-limits the same action within 2
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const LAUNCH_FAST_RETRY_MS = 2000;
 const LAUNCH_FAST_WINDOW_MS = 3 * 60 * 1000;
-const LAUNCH_GRACE_MS = 2 * 60 * 1000; // a closed port this soon after launch means "still starting"
+// A closed port this soon after the game starts means "still starting", not "telemetry off"
+// (CIG's own Stream Deck plugin waits 3 minutes too). Tests shorten it.
+const LAUNCH_GRACE_MS = Number(process.env.FLIGHTDECK_LAUNCH_GRACE_MS) || 3 * 60 * 1000;
 const REJECTED_POLL_MS = 3000; // how often to look for a new passphrase after the game refused one
 const BUSY_WAIT_MS = 1500; // the game refuses every call for about 1 s after bad passphrases
 
 function shortEnum(value, prefix) {
-  if (typeof value !== 'string') return 'UNSPECIFIED';
+  if (value === undefined) return 'UNSPECIFIED'; // proto3 leaves the zero member out
+  if (typeof value !== 'string') return 'UNKNOWN'; // a number: a state newer than this plugin
   return value.startsWith(prefix) ? value.slice(prefix.length) : value;
 }
 
@@ -150,7 +153,7 @@ class Telemetry extends EventEmitter {
     this.attempt = 0;
     this.autoMisses = 0;
     this.rejected = null;
-    this.runningCheck = { at: 0, value: null };
+    this.runningCheck = { at: 0, value: this.runningCheck.value }; // look again soon
     if (this.wake) this.wake();
   }
 
@@ -230,6 +233,8 @@ class Telemetry extends EventEmitter {
     const now = Date.now();
     if (now - this.runningCheck.at < 30000) return this.runningCheck.value;
     const value = await passphrases.isGameRunning();
+    // Seen starting since the last look: give it time to open its telemetry port.
+    if (value && this.runningCheck.value === false) this.launchedAt = now;
     this.runningCheck = { at: now, value };
     return value;
   }
@@ -429,7 +434,9 @@ class Telemetry extends EventEmitter {
     if (!inPlay(frame)) this.freshAt = now;
 
     if (!repeat) {
-      if (typeof header.game_time_unix_ms === 'number' && header.game_time_unix_ms > 0) this.clockOffset = header.game_time_unix_ms - now;
+      // The game's clock is the server's. A gap of more than a day is a bad reading, not a clock.
+      const offset = typeof header.game_time_unix_ms === 'number' && header.game_time_unix_ms > 0 ? header.game_time_unix_ms - now : NaN;
+      if (Math.abs(offset) < 24 * 3600 * 1000) this.clockOffset = offset;
       this.absorbContract(frame);
       this.absorbLife(frame, now);
       this.absorbQuantum(frame);

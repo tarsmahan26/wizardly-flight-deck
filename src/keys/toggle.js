@@ -57,7 +57,7 @@ module.exports = {
           ? svg.text(72, 126, 'NOT ALLOWED', { size: 13, fill: C.dim })
           : state === 'on' && spec.engaged && spec.engaged(view.frame) === false
             ? svg.text(72, 126, 'STANDBY', { size: 14, fill: tint(view, C.amber) })
-            : svg.text(72, 126, state === 'unknown' ? (view.frame.vehicle ? 'NO DATA' : 'NO SHIP') : '', { size: 14, fill: C.dim })));
+            : svg.text(72, 126, state === 'unknown' ? (fields.vehicle(view.frame) ? 'NO DATA' : 'NO SHIP') : '', { size: 14, fill: C.dim })));
     const edge = waiting ? C.amber : border(view);
     return svg.key(body, { width: view.w, height: view.h, border: edge, borderWidth: waiting ? 4 : 2 });
   },

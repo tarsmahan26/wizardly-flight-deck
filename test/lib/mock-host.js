@@ -55,7 +55,7 @@ class MockHost extends EventEmitter {
   }
 
   launch(entry, { env = {}, node = process.execPath } = {}) {
-    const info = { application: { font: 'Segoe UI', language: 'en', platform: 'windows', version: '3.10.203.0' }, plugin: { uuid: 'com.wizardlygaming.streamdock.flightdeck', version: '0.1.0' }, devices: [{ id: 'M18', name: 'Stream Dock M18', size: { columns: 5, rows: 3 }, type: 0 }] };
+    const info = { application: { font: 'Segoe UI', language: 'en', platform: 'windows', version: '3.10.203.0' }, plugin: { uuid: 'com.wizardlygaming.streamdock.flightdeck', version: '0.1.1' }, devices: [{ id: 'M18', name: 'Stream Dock M18', size: { columns: 5, rows: 3 }, type: 0 }] };
     this.child = spawn(node, [entry, '-port', String(this.port), '-pluginUUID', this.uuid, '-registerEvent', 'registerPlugin', '-info', JSON.stringify(info)], {
       env: { ...process.env, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],

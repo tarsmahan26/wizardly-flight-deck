@@ -41,8 +41,14 @@ function openPanel(type, settings = {}) {
     else el.value = value;
     el.dispatchEvent(new window.Event('change'));
   };
+  // Typing or pasting, without leaving the box (no change event).
+  const typeInto = (id, value) => {
+    const el = $(id);
+    el.value = value;
+    el.dispatchEvent(new window.Event('input'));
+  };
   const lastOf = (event) => [...sent].reverse().find((m) => m.event === event);
-  return { window, $, sent, receive, change, lastOf };
+  return { window, $, sent, receive, change, typeInto, lastOf };
 }
 
 test('the panel registers and asks for the shared settings and the link status', async () => {
@@ -129,6 +135,24 @@ test('the game link settings are shared and reach the plugin straight away', asy
   assert.equal(told.payload.settings.passphrase, 'typed-pass');
 });
 
+test("a pasted passphrase is saved without leaving the box, and a port the game can't use is not", async () => {
+  const p = openPanel('link');
+  await sleep(10);
+  p.receive({ event: 'didReceiveGlobalSettings', payload: { settings: { passphrase: '', port: '', gameFolder: '', debugLog: false } } });
+  const before = p.sent.length;
+  p.typeInto('passphrase', 'pasted-pass');
+  await sleep(600);
+  assert.equal(p.sent.slice(before).filter((m) => m.event === 'setGlobalSettings').length, 0, 'not saved while typing may go on');
+  await sleep(1500);
+  assert.equal(p.lastOf('setGlobalSettings').payload.passphrase, 'pasted-pass');
+  p.change('port', '80'); // below 1024: the game refuses it, so the default stays
+  await sleep(500);
+  assert.equal(p.lastOf('setGlobalSettings').payload.port, '');
+  p.change('port', '2950');
+  await sleep(500);
+  assert.equal(p.lastOf('setGlobalSettings').payload.port, 2950);
+});
+
 test('the status box explains each link problem', async () => {
   const p = openPanel('link');
   await sleep(10);
@@ -139,7 +163,10 @@ test('the status box explains each link problem', async () => {
   status('bad-passphrase', 'settings');
   assert.match(p.$('help').textContent, /typed below doesn't match/);
   status('bad-passphrase', 'profile LIVE');
-  assert.match(p.$('help').textContent, /Regenerate/);
+  assert.match(p.$('help').textContent, /checks your game profile again every few seconds/);
+  assert.match(p.$('help').textContent, /paste it in the box below/);
+  status('stale');
+  assert.match(p.$('status-text').textContent, /no new data for 5 seconds/);
   status('game-off');
   assert.match(p.$('status-text').textContent, /isn't running/);
   p.$('retry').click();

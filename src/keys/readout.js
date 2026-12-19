@@ -20,13 +20,23 @@ function mission(view, which) {
   }
   const ends = c.ends_at_unix_ms;
   if (!ends) return { value: 'NO LIMIT', sub: title, isText: true };
-  const now = (view.frame && view.frame.header && view.frame.header.game_time_unix_ms) || view.now;
-  const left = (ends - now) / 1000;
+  // The end time is on the game's server clock, which the plugin keeps in step with.
+  const left = (ends - (view.serverNow || view.now)) / 1000;
   return { value: fmt.duration(left), sub: title, warn: left < 120 };
+}
+
+// Why a value is missing: no ship or no player at all, debug info switched off, or the ship or
+// player is there but this value isn't (no shields, no quantum fuel tank, and so on).
+function missing(spec, fr) {
+  if (spec.needsDebug) return fields.debug(fr) ? 'NO DATA' : 'DEBUG OFF';
+  if (spec.group === 'Pilot') return fr.actor ? spec.none || 'NO DATA' : 'NO PLAYER';
+  if (spec.group === 'Ship' || spec.group === 'Flight') return fields.vehicle(fr) ? spec.none || 'NO DATA' : 'NO SHIP';
+  return spec.none || 'NO DATA';
 }
 
 module.exports = {
   id: 'readout',
+  missing,
   defaults: { field: 'speed' },
   render(view) {
     const spec = fields.findReadout(view.settings.field) || fields.findReadout('speed');
@@ -47,10 +57,7 @@ module.exports = {
       if (m.warn) color = view.tick ? C.red : C.amber;
     } else {
       const raw = spec.get(view.frame);
-      if (raw === undefined) {
-        const why = spec.needsDebug ? 'DEBUG OFF' : spec.group === 'Pilot' ? 'NO PLAYER' : spec.group === 'Ship' || spec.group === 'Flight' ? 'NO SHIP' : 'NO DATA';
-        return idle(view, spec.label, { word: why, color: C.dim });
-      }
+      if (raw === undefined) return idle(view, spec.label, { word: missing(spec, view.frame), color: C.dim });
       value = spec.text(raw);
       if (spec.id === 'crimestat' && raw > 0) color = C.red;
       if (spec.id === 'armistice') color = raw ? C.green : C.amber;

@@ -124,15 +124,77 @@ test('the status key warns when low and shows shield faces', () => {
 });
 
 test('the quantum key counts down the jump', () => {
-  assert.deepEqual(textsOf(draw('quantum', {}, { state: 'live', frame: SCENES.quantum })), ['QUANTUM', '1:14', '34.00 Gm', 'BAIJINI POINT']);
-  assert.deepEqual(textsOf(draw('quantum', {}, { state: 'live', frame: SCENES.aligning })), ['QUANTUM', 'SPOOL', '40%', 'PORT TRESSLE\u2026']);
+  assert.deepEqual(textsOf(draw('quantum', {}, { state: 'live', frame: SCENES.quantum, qtEtaSeen: true })), ['QUANTUM', '1:14', '34.00 Gm', 'BAIJINI POINT']);
+  assert.deepEqual(textsOf(draw('quantum', {}, { state: 'live', frame: SCENES.aligning })), ['QUANTUM', 'ALIGNING', 'PORT TRESSLE\u2026']);
 });
 
-test('the mission readouts use the latched contract', () => {
-  const contract = { title: 'Escort Fuel Tank', objectives_completed: 1, objectives_total: 3, ends_at_unix_ms: SCENES.parked.header.game_time_unix_ms + 125000 };
-  assert.deepEqual(textsOf(draw('readout', { field: 'mission' }, { state: 'live', frame: SCENES.parked, contract })), ['MISSION', '1/3', 'ESCORT FUEL TANK']);
-  assert.deepEqual(textsOf(draw('readout', { field: 'mission_time' }, { state: 'live', frame: SCENES.parked, contract })), ['TIME LEFT', '2:05', 'ESCORT FUEL TANK']);
-  assert.deepEqual(textsOf(draw('readout', { field: 'mission' }, { state: 'live', frame: SCENES.parked, contract: null })), ['MISSION', '\u2014', 'NO MISSION']);
+test('the quantum key follows the drive the way the game runs it', () => {
+  const { phase } = TYPES.quantum;
+  const nav = { mode: 'NAVIGATION', spooled: true };
+  const q = (state, spool = 0, calibration = 0, more = {}) => ({ state, spool, calibration, ...more });
+  assert.equal(phase(q('OFF'), nav).id, 'off');
+  // Outside NAV mode the drive waits: SCM, stealth and SMP all read STANDBY.
+  assert.deepEqual(phase(q('IDLE', 1, 1), { mode: 'SCM', spooled: true }), { id: 'standby', mode: 'SCM' });
+  assert.deepEqual(phase(q('IDLE'), { mode: 'UNSPECIFIED', spooled: true }), { id: 'standby', mode: 'SMP' });
+  assert.equal(phase(q('IDLE'), { mode: 'UNKNOWN', spooled: true }).id, 'idle');
+  // In NAV mode: spool up, then a destination calibrates, then ready.
+  assert.equal(phase(q('IDLE'), nav).id, 'idle');
+  assert.deepEqual(phase(q('IDLE', 0.4), nav), { id: 'spooling', ratio: 0.4 });
+  assert.equal(phase(q('IDLE', 0.4, 1), nav).id, 'spooling', 'never READY while still spooling');
+  assert.equal(phase(q('IDLE', 1), nav).id, 'spooled');
+  assert.deepEqual(phase(q('IDLE', 1, 0.5), nav), { id: 'calibrating', ratio: 0.5 });
+  assert.equal(phase(q('IDLE', 1, 1), nav).id, 'ready');
+  // The jump: aligning, a ramp-up before the first arrival time, the countdown, then cooldown.
+  assert.equal(phase(q('ALIGNING', 1, 1), nav).id, 'aligning');
+  assert.equal(phase(q('TRAVELING'), nav, false).id, 'rampup');
+  assert.deepEqual(phase(q('TRAVELING', 0, 0, { eta: 12.2, distance: 5e8 }), nav, true), { id: 'travel', eta: 12.2, distance: 5e8 });
+  assert.equal(phase(q('TRAVELING', 0, 0, { eta: 0, distance: 0 }), nav, true).id, 'cooldown');
+  assert.equal(phase(q('TRAVELING'), nav, true).id, 'cooldown', 'the arrival time going away ends the jump');
+  assert.equal(phase(q('COOLDOWN'), nav).id, 'cooldown');
+  assert.equal(phase(q('UNKNOWN'), nav).id, 'unknown');
+});
+
+test('the quantum key faces read like the cockpit', () => {
+  const face = (setup, opts = {}) => textsOf(draw('quantum', {}, { state: 'live', frame: frameOf(setup), ...opts }));
+  assert.deepEqual(face((sim) => { sim.ship.mode = 'SCM'; }), ['QUANTUM', 'STANDBY', 'SCM MODE']);
+  assert.deepEqual(face((sim) => { sim.ship.mode = 'NAVIGATION'; sim.ship.quantum.spool = 0.5; }), ['QUANTUM', 'SPOOLING', '50%']);
+  assert.deepEqual(face((sim) => { sim.ship.mode = 'NAVIGATION'; sim.ship.quantum.spool = 1; }), ['QUANTUM', 'SPOOLED', 'SET DESTINATION']);
+  assert.deepEqual(face((sim) => { Object.assign(sim.ship, { mode: 'NAVIGATION' }); Object.assign(sim.ship.quantum, { spool: 1, calibration: 1, dest: 'ArcCorp' }); }), ['QUANTUM', 'READY', 'ARCCORP']);
+  assert.deepEqual(face((sim) => { sim.ship.quantum = { state: 'COOLDOWN', spool: 0, calibration: 0, dest: '' }; }), ['QUANTUM', 'COOLDOWN', 'DRIVE COOLING']);
+  assert.deepEqual(face((sim) => { sim.ship.quantum = { state: 'OFF', spool: 0, calibration: 0, dest: '' }; }), ['QUANTUM', 'OFF']);
+});
+
+test('the mode key shows NAV, SCM and SMP, and a dash for a mode it does not know', () => {
+  const face = (mode) => textsOf(draw('mode', {}, { state: 'live', frame: frameOf((sim) => { sim.ship.mode = mode; }) }));
+  assert.deepEqual(face('NAVIGATION'), ['MODE', 'NAV', 'NAVIGATION']);
+  assert.deepEqual(face('SCM'), ['MODE', 'SCM', 'COMBAT']);
+  assert.deepEqual(face('UNSPECIFIED'), ['MODE', 'SMP', 'SMP MODE']);
+  const odd = frameOf();
+  odd.vehicle.state.master_mode.mode = 7;
+  assert.deepEqual(textsOf(draw('mode', {}, { state: 'live', frame: odd })), ['MODE', '\u2014']);
+});
+
+test('the mission readouts use the latched contract and the game server clock', () => {
+  const now = Date.now();
+  const contract = { title: 'Escort Fuel Tank', objectives_completed: 1, objectives_total: 3, ends_at_unix_ms: now + 125000 };
+  const at = { now };
+  assert.deepEqual(textsOf(draw('readout', { field: 'mission' }, { state: 'live', frame: SCENES.parked, contract }, at)), ['MISSION', '1/3', 'ESCORT FUEL TANK']);
+  assert.deepEqual(textsOf(draw('readout', { field: 'mission_time' }, { state: 'live', frame: SCENES.parked, contract }, at)), ['TIME LEFT', '2:05', 'ESCORT FUEL TANK']);
+  // This PC's clock is a minute behind the game's servers: the minute is gone already.
+  assert.deepEqual(textsOf(draw('readout', { field: 'mission_time' }, { state: 'live', frame: SCENES.parked, contract, clockOffset: 60000 }, at)), ['TIME LEFT', '1:05', 'ESCORT FUEL TANK']);
+  assert.deepEqual(textsOf(draw('readout', { field: 'mission' }, { state: 'live', frame: SCENES.parked, contract: null }, at)), ['MISSION', '\u2014', 'NO MISSION']);
+});
+
+test('a readout says why its value is missing', () => {
+  const face = (field, frame) => textsOf(draw('readout', { field }, { state: 'live', frame }));
+  assert.deepEqual(face('qt_fuel', frameOf((sim) => { sim.ship.qt = undefined; })), ['QT FUEL', '\u2014', 'NO QT TANK']);
+  assert.deepEqual(face('qt_fuel', SCENES.onFoot), ['QT FUEL', '\u2014', 'NO SHIP']);
+  assert.deepEqual(face('shields', frameOf((sim) => { sim.ship.shields = null; })).slice(-1), ['NO SHIELDS']);
+  const noNetwork = frameOf();
+  delete noNetwork.game.debug.network;
+  assert.deepEqual(face('ping', noNetwork), ['PING', '\u2014', 'NO DATA']);
+  assert.deepEqual(face('uec', SCENES.menu), ['aUEC', '\u2014', 'NO PLAYER']);
+  assert.deepEqual(face('speed', frameOf((sim) => { sim.ship.speed = 216; })), ['SPEED', '778', 'km/h']);
 });
 
 test('a switch that is on but paused by the game says STANDBY', () => {

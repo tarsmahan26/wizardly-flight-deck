@@ -49,7 +49,8 @@ test('readouts format like the game shows them', () => {
     sim.ship.altitude = 2e7;
   });
   const val = (id) => fields.findReadout(id).text(fields.findReadout(id).get(fr));
-  assert.equal(val('speed'), '1234');
+  assert.equal(val('speed'), '4444'); // km/h, as the cockpit HUD shows it
+  assert.equal(val('speed_ms'), '1234');
   assert.equal(val('heading'), '000');
   assert.equal(val('alt'), 'SPACE');
   assert.equal(val('shields'), '100%');
@@ -78,6 +79,48 @@ test('zero values that proto3 drops still read as zero', () => {
   assert.equal(fields.STATUS.shields.get(fr), 0);
   assert.equal(fields.findReadout('crimestat').get(fr), 0);
   assert.equal(fields.findReadout('uec').get(fr), 0);
+  // A balance of exactly 0 is the game not having sent it yet, never "0 aUEC".
+  assert.equal(fields.findReadout('uec').text(0), '\u2014');
+});
+
+test('altitude reads SPACE away from planets, where the game leaves it unset', () => {
+  const fr = liveFrame((sim) => {
+    sim.ship.altitude = undefined;
+  });
+  const alt = fields.findReadout('alt');
+  assert.equal(alt.text(alt.get(fr)), 'SPACE');
+  const ground = liveFrame((sim) => {
+    sim.ship.altitude = 0; // sea level is a real reading, kept by the optional field
+  });
+  assert.equal(alt.text(alt.get(ground)), '0');
+});
+
+test('an optional value at zero is still a reading, not a missing one', () => {
+  const fr = liveFrame((sim) => {
+    sim.ship.qt = 0;
+    sim.ship.health = 0;
+  });
+  assert.equal(fields.findReadout('qt_fuel').get(fr), 0);
+  assert.equal(fields.STATUS.hull.get(fr), 0);
+  const none = liveFrame((sim) => {
+    sim.ship.qt = undefined; // a ship with no quantum fuel tank
+  });
+  assert.equal(fields.findReadout('qt_fuel').get(none), undefined);
+});
+
+test('a state number newer than this plugin reads UNKNOWN, never a real state', () => {
+  const fr = liveFrame();
+  fr.vehicle.state.master_mode.mode = 7;
+  assert.equal(fields.masterMode(fr).mode, 'UNKNOWN');
+  fr.vehicle.state.quantum_travel.state = 9;
+  assert.equal(fields.quantum(fr).state, 'UNKNOWN');
+});
+
+test('SMP mode, which the game sends as the zero value, reads as its own mode', () => {
+  const fr = liveFrame((sim) => {
+    sim.ship.mode = 'UNSPECIFIED';
+  });
+  assert.deepEqual(fields.masterMode(fr), { mode: 'UNSPECIFIED', spooled: true });
 });
 
 test('every toggle reads a real state from a full frame', () => {
@@ -123,6 +166,16 @@ test('a setting that is on but not in effect reads as standby', () => {
   const t = fields.findToggle('gsafe');
   assert.equal(t.state(fr), 'on');
   assert.equal(t.engaged(fr), false);
+});
+
+test('a setting the game leaves out reads unknown, not off', () => {
+  const fr = liveFrame();
+  delete fr.vehicle.state.flight.settings.ifcs_g_safe;
+  assert.equal(fields.findToggle('gsafe').state(fr), 'unknown');
+  const off = liveFrame((sim) => {
+    sim.ship.ifcs.ifcs_g_safe = { enabled: false, active: false }; // sent as an empty message
+  });
+  assert.equal(fields.findToggle('gsafe').state(off), 'off');
 });
 
 test('toggles without a ship read unknown', () => {

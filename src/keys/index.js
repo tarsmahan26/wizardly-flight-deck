@@ -109,6 +109,8 @@ class KeyManager {
       frame: t.frame,
       dead: (live || stale) && t.dead,
       contract: t.contract,
+      qtEtaSeen: !!(t.qt && t.qt.etaSeen),
+      serverNow: t.serverNow(now),
       actionCount: t.actions.size,
       actionsBlocked: t.actionsBlocked,
       allowed: (name) => t.actions.size === 0 || t.actions.has(name),

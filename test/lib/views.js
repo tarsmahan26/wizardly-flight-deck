@@ -4,21 +4,24 @@
 
 const { KeyManager, TYPES } = require('../../src/keys');
 const { packageDefinition } = require('../../src/telemetry');
+const { gameShaped } = require('./wire');
 
 const STREAM = packageDefinition['sc.game.telemetry.v1.GameTelemetryService'].TelemetryStream;
 
-// What the plugin really receives: the frame encoded by the game and decoded with the
-// plugin's own options (proto3 zeros dropped, enums as names, int64 as numbers).
+// What the plugin really receives: the frame encoded as the game encodes it (proto3 zeros
+// left out) and decoded with the plugin's own options (enums as names, int64 as numbers).
 function overTheWire(frame) {
-  return STREAM.responseDeserialize(STREAM.responseSerialize(frame));
+  return STREAM.responseDeserialize(STREAM.responseSerialize(gameShaped(frame)));
 }
 
-function fakeTelemetry({ state = 'live', frame = null, dead = false, contract = null, actions = null, actionsBlocked = false } = {}) {
+function fakeTelemetry({ state = 'live', frame = null, dead = false, contract = null, actions = null, actionsBlocked = false, qtEtaSeen = false, clockOffset = 0 } = {}) {
   return {
     status: { state, detail: '' },
     frame,
     dead,
     contract,
+    qt: { previous: null, etaSeen: qtEtaSeen },
+    serverNow: (now = Date.now()) => now + clockOffset,
     actions: new Map((actions || []).map((a) => [a.action_name, { category: a.category, holdable: a.holdable }])),
     actionsBlocked,
     trigger: async () => ({ ok: true, status: 'OK' }),

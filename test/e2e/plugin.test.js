@@ -41,6 +41,7 @@ const KEYS = [
   ['k-lights', 'toggle', { field: 'lights' }],
   ['k-speed', 'readout', { field: 'speed' }],
   ['k-mission', 'readout', { field: 'mission' }],
+  ['k-mtime', 'readout', { field: 'mission_time' }],
   ['k-qt', 'quantum', { press: 'toggle' }],
   ['k-mode', 'mode', { press: 'cycle' }],
   ['k-warn', 'warnings', { lamp: 'all' }],
@@ -65,6 +66,7 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
       FLIGHTDECK_GAME_ROOTS: live,
       FLIGHTDECK_LOG_DIR: path.join(tmp, 'log'),
       FLIGHTDECK_LOG: 'debug',
+      FLIGHTDECK_LAUNCH_GRACE_MS: '2500',
     },
   });
   for (const [ctx, type, settings] of KEYS) host.appear(ctx, type, settings);
@@ -79,19 +81,23 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
 
   await t.test('with the game running but telemetry off, the link key says how to fix it', async () => {
     host.appLaunched();
-    await host.waitForText('k-link', 'TELEMETRY | TURN ON IN | OPTIONS');
+    // Right after launch a closed port is the game still loading, not telemetry switched off.
+    await host.waitForText('k-link', 'LINKING | GAME STARTING', 2000);
+    await host.waitForText('k-link', 'TELEMETRY | TURN ON IN | OPTIONS', 8000);
   });
 
   await t.test('once telemetry is on, the plugin finds the passphrase and goes live', async () => {
-    const sim = new ShipSim();
+    // This PC's clock runs 90 s ahead of the game's servers; mission times must not.
+    const sim = new ShipSim({ clockSkewMs: -90000 });
     game = await startMockGame({ port, passphrase: PASS, sim });
     await host.waitForText('k-link', 'LINKED | RSI PERSEUS', 8000);
     await host.waitForText('k-boost', '100% | READY | BOOST');
     await host.waitForText('k-shields', '100% | SHIELDS');
     await host.waitForText('k-gear', 'GEAR | DOWN');
-    await host.waitForText('k-speed', 'SPEED | 0 | m/s');
+    await host.waitForText('k-speed', 'SPEED | 0 | km/h');
     await host.waitForText('k-mission', 'MISSION | 1/3 | ESCORT FUEL TANK');
-    await host.waitForText('k-qt', 'QUANTUM | READY');
+    await host.waitForText('k-mtime', /^TIME LEFT \| 24:5\d \| ESCORT FUEL TANK$/); // 25 minutes on the server's clock
+    await host.waitForText('k-qt', 'QUANTUM | STANDBY | SCM MODE');
     await host.waitForText('k-mode', 'MODE | SCM | COMBAT');
     assert.match(host.text('k-warn'), /^PWR \| WPN \| THR \| SHLD/);
   });
@@ -100,7 +106,7 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
     game.sim.ship.speed = 187.6;
     game.sim.ship.shields = 0.2;
     game.sim.ship.boost = { engaged: true, output: 1, reserves: 0.44, critical: false };
-    await host.waitForText('k-speed', 'SPEED | 188 | m/s');
+    await host.waitForText('k-speed', 'SPEED | 675 | km/h'); // 187.6 m/s, shown in km/h like the HUD
     await host.waitForText('k-shields', '20% | SHIELDS');
     await host.waitForText('k-boost', '44% | BOOSTING | BOOST');
     game.sim.ship.boost = { engaged: false, output: 0, reserves: 0.6, critical: false };
@@ -118,6 +124,24 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
     await host.press('k-mode', 'mode');
     await host.waitForText('k-mode', 'SPOOLING');
     await host.waitForText('k-mode', 'MODE | NAV | NAVIGATION', 4000);
+  });
+
+  await t.test('in NAV mode the quantum drive spools, calibrates on a destination, then is ready', async () => {
+    await host.waitForText('k-qt', 'QUANTUM | SPOOLING', 3000);
+    await host.waitForText('k-qt', 'QUANTUM | SPOOLED | SET DESTINATION', 6000);
+    game.sim.ship.quantum.dest = 'ArcCorp';
+    await host.waitForText('k-qt', 'QUANTUM | CALIBRATING', 3000);
+    await host.waitForText('k-qt', 'QUANTUM | READY | ARCCORP', 5000);
+    // The jump: align, travel with a countdown, then the arrival time goes away and it cools.
+    Object.assign(game.sim.ship.quantum, { state: 'ALIGNING' });
+    await host.waitForText('k-qt', 'QUANTUM | ALIGNING', 3000);
+    Object.assign(game.sim.ship.quantum, { state: 'TRAVELING', eta: 64, distance: 2.5e9 });
+    await host.waitForText('k-qt', 'QUANTUM | 1:04 | 2.50 Gm | ARCCORP', 3000);
+    Object.assign(game.sim.ship.quantum, { eta: undefined, distance: undefined });
+    await host.waitForText('k-qt', 'QUANTUM | COOLDOWN', 3000);
+    Object.assign(game.sim.ship.quantum, { state: 'IDLE', spool: 0, calibration: 0, dest: '' });
+    game.sim.apply('v_master_mode_set_scm');
+    await host.waitForText('k-qt', 'QUANTUM | STANDBY | SCM MODE', 4000);
   });
 
   await t.test('a game action key sends its action once per press', async () => {
@@ -195,11 +219,44 @@ test('the plugin end to end', { timeout: 120000 }, async (t) => {
     game.actionsEnabled = true;
   });
 
-  await t.test('when frames stop, keys grey out as stale', async () => {
+  await t.test('when the game freezes and repeats its last frame, keys grey out as stale', async () => {
     game.frozen = true;
     await host.waitForText('k-link', 'STALE', 8000);
     game.frozen = false;
     await host.waitForText('k-link', 'LINKED', 4000);
+  });
+
+  await t.test('a frozen game in its menus is not stale: a still menu is expected', async () => {
+    game.sim.inGame = false;
+    await host.waitForText('k-link', 'LINKED | MAIN MENU', 3000);
+    game.frozen = true;
+    await sleep(6500);
+    assert.match(host.text('k-link'), /LINKED \| MAIN MENU/);
+    game.frozen = false;
+    game.sim.inGame = true;
+    await host.waitForText('k-link', 'LINKED | RSI PERSEUS', 3000);
+  });
+
+  await t.test('a refused passphrase is not tried again and again', async () => {
+    const before = game.authFailures;
+    host.piSetGlobals({ passphrase: 'still-not-it', port: '', gameFolder: '', debugLog: true });
+    await host.waitForText('k-link', 'PASSPHRASE | WRONG ONE', 6000);
+    await sleep(8000);
+    // One refusal and one retry at most: the game throttles every client after a burst of them.
+    assert.ok(game.authFailures - before <= 2, `tried a refused passphrase ${game.authFailures - before} times in 8 s`);
+    host.piSetGlobals({ passphrase: '', port: '', gameFolder: '', debugLog: true });
+    await host.waitForText('k-link', 'LINKED', 6000);
+  });
+
+  await t.test('a game that closes the stream at once is not redialled in a tight loop', async () => {
+    game.endStreamsAtOnce = true;
+    const opened = game.streamsOpened;
+    game.endStreams();
+    await sleep(6000);
+    const redials = game.streamsOpened - opened;
+    assert.ok(redials >= 1 && redials <= 6, `redialled ${redials} times in 6 s`);
+    game.endStreamsAtOnce = false;
+    await host.waitForText('k-link', 'LINKED', 15000);
   });
 
   await t.test('when the game exits, keys go back to GAME OFF', async () => {

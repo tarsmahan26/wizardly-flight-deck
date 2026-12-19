@@ -5,6 +5,8 @@
 
 const GEAR_MS = 1500;
 const MODE_SPOOL_MS = 1200;
+const QT_SPOOL_MS = 3000; // the drive spools up in NAV mode
+const QT_CALIBRATE_MS = 2000; // then calibrates on a destination
 
 const avail = (enabled, active = enabled) => ({ enabled, active });
 
@@ -76,19 +78,37 @@ class ShipSim {
       contractSentRevision: null,
     };
     this.debug = { fps: 62.4, ping: 41, serverFps: 29.5, shard: 'USE1C-042' };
-    this.gameTime = Date.UTC(2956, 11, 18, 22, 0, 0);
+    // The header carries the server's real clock (UTC); the debug section the in-universe date.
+    this.clockSkewMs = opts.clockSkewMs ?? 0; // the server clock minus this PC's clock
+    this.universeTime = Date.UTC(2956, 11, 18, 22, 0, 0);
+  }
+
+  serverTime() {
+    return Date.now() + this.clockSkewMs;
   }
 
   // Moves time forward: gear finishes moving, master mode finishes spooling.
   tick(ms) {
     this.t += ms;
-    this.gameTime += ms;
+    this.universeTime += ms;
     const s = this.ship;
     if (s.gearUntil && this.t >= s.gearUntil) {
       s.gear = s.gear === 'DEPLOYING' ? 'DEPLOYED' : 'RETRACTED';
       s.gearUntil = 0;
     }
     if (s.modeSpoolUntil && this.t >= s.modeSpoolUntil) s.modeSpoolUntil = 0;
+    // The drive spools only in NAV mode, and calibrates once spooled with a destination set.
+    const q = s.quantum;
+    if (q.state === 'IDLE' && !q.hold) {
+      if (s.mode === 'NAVIGATION' && !s.modeSpoolUntil) {
+        q.spool = Math.min(1, q.spool + ms / QT_SPOOL_MS);
+        if (q.spool >= 1 && q.dest) q.calibration = Math.min(1, q.calibration + ms / QT_CALIBRATE_MS);
+        if (!q.dest) q.calibration = 0;
+      } else {
+        q.spool = 0;
+        q.calibration = 0;
+      }
+    }
   }
 
   // Applies a game action; returns the game's status word.
@@ -164,6 +184,7 @@ class ShipSim {
         return 'OK';
       case 'v_toggle_qdrive_engagement':
         s.quantum.state = s.quantum.state === 'OFF' ? 'IDLE' : 'OFF';
+        if (s.quantum.state === 'OFF') Object.assign(s.quantum, { spool: 0, calibration: 0 });
         return 'OK';
       case 'v_flightready':
       case 'v_atc_request':
@@ -222,7 +243,7 @@ class ShipSim {
         },
       },
       power: { ...s.power },
-      shields: { level: s.shields, faces: [...s.faces] },
+      shields: s.shields === null ? undefined : { level: s.shields, faces: [...s.faces] }, // null: no shields
       health: s.health,
       master_mode: { mode: `VEHICLE_MASTER_MODE_${s.mode}`, spooled: !s.modeSpoolUntil },
       quantum_travel,
@@ -232,7 +253,7 @@ class ShipSim {
   frame() {
     this.seq += 1;
     const frame = {
-      header: { sequence: this.seq, game_time_unix_ms: this.gameTime },
+      header: { sequence: this.seq, game_time_unix_ms: this.serverTime() },
       game: {
         state: this.inGame ? 'GAME_STATE_IN_GAME' : 'GAME_STATE_FRONT_END',
         menu_open: false,
@@ -242,7 +263,7 @@ class ShipSim {
           frame_time_ms: 16,
           main_thread_ms: 9,
           render_thread_ms: 7,
-          universe_time_unix_ms: this.gameTime,
+          universe_time_unix_ms: this.universeTime,
           network: { ping_ms: this.debug.ping, packet_loss_percent: 0, bits_per_second_in: 800000, bits_per_second_out: 120000 },
           server: { fps: this.debug.serverFps, min_frame_time_ms: 30, max_frame_time_ms: 40, hitch_count: 0 },
           shard_id: 'use1c-042',
@@ -262,7 +283,7 @@ class ShipSim {
         current_objective: { text: p.contract.objective },
         objectives_completed: p.contract.objectives_completed,
         objectives_total: p.contract.objectives_total,
-        ends_at_unix_ms: this.gameTime + p.contract.endsInMs,
+        ends_at_unix_ms: p.contract.endsAt || (p.contract.endsAt = this.serverTime() + p.contract.endsInMs),
       };
       p.contractSentRevision = p.contract.revision;
     }
@@ -350,4 +371,4 @@ const ACTIONS = [
   ['v_starmap', 'player', false],
 ].map(([action_name, category, holdable]) => ({ action_name, category, holdable }));
 
-module.exports = { ShipSim, ACTIONS, GEAR_MS, MODE_SPOOL_MS };
+module.exports = { ShipSim, ACTIONS, GEAR_MS, MODE_SPOOL_MS, QT_SPOOL_MS, QT_CALIBRATE_MS };
