@@ -16,14 +16,15 @@ It reads the game's own Telemetry API (added in Star Citizen Alpha 5.0), so the 
 ## Install
 
 1. Download `WizardlyFlightDeck-<version>.zip` from the Releases page.
-2. Quit VSD Craft: right-click its icon in the system tray, then choose Exit.
-3. Press `Win + R`, type `%APPDATA%\HotSpot\StreamDock\plugins` and press Enter.
-4. Unzip the download into that folder. You should end up with a folder named `com.wizardlygaming.streamdock.flightdeck.sdPlugin` directly inside `plugins`.
-5. Start VSD Craft again. **Wizardly Flight Deck** now shows in the action list on the right.
+2. Open VSD Craft's plugins folder: press `Win + R`, type `%APPDATA%\HotSpot\StreamDock\plugins` and press Enter. (In VSD Craft, **Settings**, **General**, **Open the application folder** gets you to the folder that holds `plugins` too.)
+3. Quit VSD Craft: right-click its icon in the system tray, by the clock, then choose Exit.
+4. Double-click the downloaded zip to open it. Inside is a folder named `com.wizardlygaming.streamdock.flightdeck.sdPlugin`. Drag that folder into the plugins folder. Don't use **Extract All**, as it wraps everything in one more folder.
+5. Check: open the folder you just copied. `manifest.json` should be right inside it.
+6. Start VSD Craft again. **Wizardly Flight Deck** now shows in the action list on the right.
 
-The release also has an installer file, `com.wizardlygaming.streamdock.flightdeck.sdPlugin`. Double-clicking it installs the plugin if VSD Craft is set to open that file type. If Windows asks which app to use, follow the steps above instead.
+The release also has a single-file package, `com.wizardlygaming.streamdock.flightdeck.sdPlugin`, the packed form Stream Dock plugins are shared in. You don't need it: the steps above are the sure way to install.
 
-To update, quit VSD Craft, delete the old folder, and repeat the steps. To uninstall, quit VSD Craft and delete the folder.
+To update, quit VSD Craft, delete the old plugin folder, and repeat the steps. To uninstall, quit VSD Craft and delete the folder.
 
 ## Turn on telemetry in the game
 
@@ -34,6 +35,14 @@ To update, quit VSD Craft, delete the old folder, and repeat the steps. To unins
 
 The game makes a passphrase when telemetry turns on and saves it in your game profile. The plugin finds it there by itself. Put a **Game Link** key on your Stream Dock first: it says LINKED when everything works, and tells you what's wrong when it doesn't. Press it to retry.
 
+## Check it works
+
+1. Start the game. The Game Link key reads **LINKING** and **GAME STARTING** while the game loads, then **LINKED** once you are in.
+2. Sit in your ship's pilot seat. The Game Link key shows your ship's name.
+3. Flip G-Safe in the game (or any switch on a Ship Switch key). The key follows within a moment.
+4. Press the Ship Switch key. The switch flips in the game, and the key's border glows amber until the game confirms.
+5. Fly a little. The Speed readout matches the speed on your HUD (in km/h).
+
 ## The keys
 
 | Key | Shows | Pressing it |
@@ -42,10 +51,10 @@ The game makes a passphrase when telemetry turns on and saves it in your game pr
 | **Boost** | Boost reserve: READY, SPOOL, BOOSTING, LOW, RECHARGE | Nothing. The game doesn't let apps boost |
 | **Ship Status** | Shields (with each shield face), hull, hydrogen fuel or quantum fuel, amber when low and red when critical | Nothing |
 | **Ship Switch** | The real state of gear, VTOL, lights, doors, door locks, power (all, engines, shields, weapons), decoupled, ESP, G-Safe, cruise, speed limiter, proximity assist, gravity and wind compensation, stability, control surfaces, IFCS core, night vision, gimbals, staggered fire, precision lines | Flips it. The border glows amber until the game confirms |
-| **Quantum Drive** | READY, spool and calibration, the countdown and distance while travelling, cooldown, and quantum fuel | Engages the quantum drive, or switches to Quantum Travel mode, or nothing |
-| **Master Mode** | NAV or SCM, amber while spooling | Switches mode, or sets NAV or SCM, or nothing |
+| **Quantum Drive** | STANDBY outside NAV mode. In NAV mode: SPOOLING, CALIBRATING once you pick a destination, then READY. ALIGNING, the countdown and distance while travelling, then COOLDOWN. A thin bar shows quantum fuel | Engages the quantum drive, or switches to Quantum Travel mode, or nothing |
+| **Master Mode** | NAV, SCM or SMP, amber while spooling | Switches mode, or sets NAV or SCM, or nothing |
 | **Warning Lights** | The ship's ten warning lamps on one key, or one lamp large | Nothing |
-| **Readout** | One value: speed, altitude, radar altitude, vertical speed, heading, G-force, aUEC, CrimeStat, health, oxygen, temperatures, location, jurisdiction, armistice zone, tracked mission progress and time left, flares, chaff, weapon group, FPS, ping, shard and more | Nothing |
+| **Readout** | One value: speed (km/h like the HUD, or m/s), altitude (SPACE away from planets), radar altitude, vertical speed, heading, G-force, aUEC, CrimeStat, health, oxygen, temperatures, location, jurisdiction, armistice zone, tracked mission progress and time left, flares, chaff, weapon group, FPS, ping, shard and more | Nothing |
 | **Game Action** | Its label | Sends one game action, such as Flight Ready, ATC, docking, ping or starmap. Self destruct, eject, exit seat and jettison need a 1.5 second hold |
 
 The Game Action list comes from the game itself, so it always matches what your game version allows.
@@ -71,6 +80,7 @@ See [docs/LAYOUT.md](docs/LAYOUT.md) for every key and its setting.
 
 - The plugin talks only to the game on your own PC, at `127.0.0.1` port 2942. It sends nothing over the internet, has no analytics and keeps no telemetry.
 - It reads your telemetry passphrase from your Star Citizen profile file (`attributes.xml`) so you don't have to copy it. If you type a passphrase in the settings instead, VSD Craft stores it with its other plugin settings on your PC.
+- To know whether the game is running, and which copy (LIVE or PTU) so it reads the right profile, it looks for `StarCitizen.exe` in the Windows process list (with `tasklist` and PowerShell's `Get-Process`). It reads nothing else about your PC.
 - It writes a small log to the plugin's `plugin\log` folder for troubleshooting (at most about 2 MB, older lines are dropped). The log never contains the passphrase. Deleting the plugin folder deletes it.
 - It sends a game action only when you press a key. A key never triggers anything on its own.
 
@@ -97,4 +107,4 @@ npm run e2e        # the built plugin against a fake VSD Craft and a fake game
 - `proto/` and the descriptor built from it come from Cloud Imperium's [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk) and are used under the Star Citizen Developer Terms and Licence, see [LICENSES](LICENSES/) and [NOTICE](NOTICE). Under those terms this tool is free and non-commercial, works only with Star Citizen, and uses no Cloud Imperium art, icons or fonts.
 - Bundled open source packages keep their own licences, listed in `THIRD-PARTY-NOTICES.txt` in the built plugin.
 
-Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC.
+Star Citizen, Roberts Space Industries and Cloud Imperium are trademarks of Cloud Imperium Games. They are used here only to say which game this tool works with.

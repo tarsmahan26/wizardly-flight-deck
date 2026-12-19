@@ -79,8 +79,11 @@ function wrap(content, perLine, lines = 2) {
   }
   if (line) out.push(line);
   if (out.length > lines) {
+    // More words than lines: end the last line with an ellipsis, cutting a letter only when
+    // the line is already full.
     const kept = out.slice(0, lines);
-    kept[lines - 1] = kept[lines - 1].replace(/.{0,1}$/, '') + '\u2026';
+    const last = kept[lines - 1];
+    kept[lines - 1] = (last.length < perLine ? last : last.slice(0, perLine - 1)) + '\u2026';
     return kept;
   }
   return out;

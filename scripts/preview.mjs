@@ -26,7 +26,9 @@ sim.player.armistice = false;
 sim.player.jurisdiction = 'Hurston Dynamics';
 sim.player.hierarchy = [['stanton', 'Stanton'], ['hurston', 'Hurston']];
 const frame = overTheWire(sim.frame());
-const contract = { title: 'Escort Fuel Tank', objectives_completed: 1, objectives_total: 3, ends_at_unix_ms: frame.header.game_time_unix_ms + 754000 };
+// A fixed moment on a whole second plus 250 ms, so blinking parts are drawn in their "on" phase.
+const NOW = Math.floor(Date.now() / 1000) * 1000 + 250;
+const contract = { title: 'Escort Fuel Tank', objectives_completed: 1, objectives_total: 3, ends_at_unix_ms: NOW + 754000 };
 
 const KEY = 144;
 const GAP = 22;
@@ -39,7 +41,7 @@ function page(p, index) {
   body += `<rect x="10" y="10" width="${W - 20}" height="${H - 20}" rx="28" ry="28" fill="rgb(28,31,36)" stroke="rgb(52,57,64)" stroke-width="2"/>`;
   p.keys.forEach((row, r) =>
     row.forEach((k, c) => {
-      const svg = draw(k.type, k.settings, { state: 'live', frame, contract, actions: ACTIONS }, { now: 250 });
+      const svg = draw(k.type, k.settings, { state: 'live', frame, contract, actions: ACTIONS }, { now: NOW });
       const inner = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
       const x = PAD + c * (KEY + GAP);
       const y = PAD + r * (KEY + GAP);

@@ -28,6 +28,27 @@ const frames = {
     sim.ship.quantum = { state: 'TRAVELING', spool: 1, calibration: 1, eta: 73.2, distance: 3.4e10, dest: 'Baijini Point' };
     sim.ship.mode = 'NAVIGATION';
   }),
+  spooling: scene((sim) => {
+    sim.ship.quantum = { state: 'IDLE', spool: 0.37, calibration: 0, dest: '' };
+    sim.ship.mode = 'NAVIGATION';
+  }),
+  calibrating: scene((sim) => {
+    sim.ship.quantum = { state: 'IDLE', spool: 1, calibration: 0.62, dest: 'Port Tressler Space Station' };
+    sim.ship.mode = 'NAVIGATION';
+  }),
+  ready: scene((sim) => {
+    sim.ship.quantum = { state: 'IDLE', spool: 1, calibration: 1, dest: 'ArcCorp' };
+    sim.ship.mode = 'NAVIGATION';
+  }),
+  aligning: scene((sim) => {
+    sim.ship.quantum = { state: 'ALIGNING', spool: 1, calibration: 1, dest: 'Seraphim Station' };
+    sim.ship.mode = 'NAVIGATION';
+  }),
+  smp: scene((sim) => {
+    sim.ship.mode = 'UNSPECIFIED';
+    sim.ship.qt = undefined;
+    sim.ship.shields = null;
+  }),
 };
 const contract = { title: 'Escort Fuel Tank', objectives_completed: 1, objectives_total: 3, ends_at_unix_ms: frames.parked.header.game_time_unix_ms + 125000 };
 

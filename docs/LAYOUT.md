@@ -11,7 +11,7 @@ To set a key up in VSD Craft: drag the action from **Wizardly Flight Deck** in t
 | | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 |---|---|---|---|---|---|
 | **Row 1** | Game Link | Ship Status: Shields | Ship Status: Hull | Ship Status: Hydrogen fuel | Ship Status: Quantum fuel |
-| **Row 2** | Boost | Readout: Speed (m/s) | Master Mode (press switches NAV and SCM) | Quantum Drive (press engages the drive) | Warning Lights: all ten |
+| **Row 2** | Boost | Readout: Speed (km/h, like the HUD) | Master Mode (press switches NAV and SCM) | Quantum Drive (press engages the drive) | Warning Lights: all ten |
 | **Row 3** | Game Action: Flight ready | Ship Switch: Landing gear | Ship Switch: Exterior lights | Ship Switch: Doors | Ship Switch: Door locks |
 
 ## Page 2: Systems
