@@ -16,17 +16,28 @@ const packageDefinition = protoLoader.fromJSON(descriptor, PROTO_OPTIONS);
 const v1 = grpc.loadPackageDefinition(packageDefinition).sc.game.telemetry.v1;
 
 const RPC_TIMEOUT_MS = 5000;
-const STALE_AFTER_MS = 5000;
-const DROP_AFTER_MS = 20000;
+const STALE_AFTER_MS = 5000; // no new frame for this long while in play reads STALE
+const DROP_AFTER_MS = 20000; // no frames at all for this long: reconnect
+const DEAD_TIMEOUT_MS = 30000; // the death border clears by itself after this long
 const MAX_MESSAGE_BYTES = 1024 * 1024;
 const SAME_ACTION_GAP_MS = 220; // the game rate-limits the same action within 200 ms
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const LAUNCH_FAST_RETRY_MS = 2000;
 const LAUNCH_FAST_WINDOW_MS = 3 * 60 * 1000;
+const LAUNCH_GRACE_MS = 2 * 60 * 1000; // a closed port this soon after launch means "still starting"
+const REJECTED_POLL_MS = 3000; // how often to look for a new passphrase after the game refused one
+const BUSY_WAIT_MS = 1500; // the game refuses every call for about 1 s after bad passphrases
 
 function shortEnum(value, prefix) {
   if (typeof value !== 'string') return 'UNSPECIFIED';
   return value.startsWith(prefix) ? value.slice(prefix.length) : value;
+}
+
+// In the menus, on a loading screen or with the pause menu open, a still frame is expected.
+function inPlay(frame) {
+  const game = frame && frame.game;
+  if (!game) return true;
+  return !game.menu_open && game.state === 'GAME_STATE_IN_GAME';
 }
 
 function tcpOpen(host, port, timeoutMs = 1500) {
@@ -63,22 +74,30 @@ class Telemetry extends EventEmitter {
     this.state = { state: 'starting', detail: '' };
     this.frame = null;
     this.frameAt = 0;
+    this.freshAt = 0; // when the frame number last moved on (or the game was in a menu)
+    this.lastSeq = null;
+    this.clockOffset = 0; // the game's server clock minus this PC's clock, in ms
     this.actions = new Map();
     this.actionsBlocked = false;
     this.contract = null;
     this.contractRevision = null;
-    this.dead = false;
+    this.deadSince = 0;
+    this.healthWasZero = false;
+    this.qt = { previous: null, etaSeen: false };
     this.client = null;
     this.metadata = null;
     this.running = false;
+    this.generation = 0; // goes up when the settings change, so a dial in flight is dropped
     this.attempt = 0;
     this.fastUntil = 0;
+    this.launchedAt = 0;
     this.gameRunning = null;
     this.lastTrigger = new Map();
     this.autoPassphrase = null;
     this.autoCheckedAt = 0;
     this.autoMisses = 0;
     this.lastAutoReason = '';
+    this.rejected = null; // the passphrase the game refused last; not sent again
     this.runningCheck = { at: 0, value: null };
     this.wake = null;
     this.stream = null;
@@ -87,6 +106,17 @@ class Telemetry extends EventEmitter {
 
   get status() {
     return this.state;
+  }
+
+  // Dead from a death event or health at zero, until a respawn or health comes back, and
+  // for at most 30 seconds.
+  get dead() {
+    return !!this.deadSince;
+  }
+
+  // The game's own clock, for countdowns. It falls back to this PC's clock.
+  serverNow(now = Date.now()) {
+    return now + this.clockOffset;
   }
 
   setStatus(state, detail = '') {
@@ -114,16 +144,19 @@ class Telemetry extends EventEmitter {
     this.closeSession();
   }
 
-  // Retry now, for example after the player changed the settings or the game started.
+  // Retry now, for example after the player pressed Retry or the game started. A passphrase
+  // the game refused gets one more try.
   kick() {
     this.attempt = 0;
     this.autoMisses = 0;
+    this.rejected = null;
     this.runningCheck = { at: 0, value: null };
     if (this.wake) this.wake();
   }
 
   // Drop the current connection and start over, for example after the settings changed.
   restart() {
+    this.generation += 1;
     this.closeSession();
     this.kick();
   }
@@ -133,8 +166,10 @@ class Telemetry extends EventEmitter {
     const was = this.gameRunning;
     this.gameRunning = running;
     if (running && was !== true) {
-      this.fastUntil = Date.now() + LAUNCH_FAST_WINDOW_MS;
+      this.launchedAt = Date.now();
+      this.fastUntil = this.launchedAt + LAUNCH_FAST_WINDOW_MS;
       this.autoPassphrase = null;
+      passphrases.clearCache();
       this.kick();
     }
   }
@@ -201,20 +236,25 @@ class Telemetry extends EventEmitter {
 
   async loop() {
     while (this.running) {
+      const generation = this.generation;
       const config = this.getConfig();
       const host = config.host || '127.0.0.1';
       const port = Number(config.port) || 2942;
 
       const open = await tcpOpen(host, port);
       if (!this.running) break;
+      if (generation !== this.generation) continue;
       if (!open) {
         const running = await this.gameIsRunning();
-        this.setStatus(running ? 'telemetry-off' : 'game-off');
+        if (running && Date.now() - this.launchedAt < LAUNCH_GRACE_MS) this.setStatus('waiting', 'starting');
+        else this.setStatus(running ? 'telemetry-off' : 'game-off');
         await this.sleep(Math.min(this.backoff(), 10000));
         continue;
       }
 
       const pass = await this.passphrase(config);
+      if (!this.running) break;
+      if (generation !== this.generation) continue;
       if (!pass.passphrase) {
         this.setStatus('no-passphrase', pass.reason || '');
         await this.sleep(5000);
@@ -222,27 +262,48 @@ class Telemetry extends EventEmitter {
       }
       log.addSecret(pass.passphrase);
 
-      this.setStatus('connecting', pass.source);
-      const ok = await this.session(host, port, pass);
-      if (!this.running) break;
-      if (ok) {
-        this.attempt = 0;
-        await this.sleep(1000);
+      if (pass.passphrase === this.rejected) {
+        // The game refused this passphrase already, and sending it again only feeds the game's
+        // throttle. Wait for a new one: the profile is read again every few seconds (the game
+        // saves a regenerated passphrase there), a typed one waits for the settings to change.
+        this.setStatus('bad-passphrase', pass.source);
+        if (pass.source !== 'settings') this.forgetPassphrase();
+        await this.sleep(pass.source === 'settings' ? 60000 : REJECTED_POLL_MS);
+        continue;
       }
+
+      this.setStatus('connecting', pass.source);
+      const started = Date.now();
+      const outcome = await this.session(host, port, pass, generation);
+      if (!this.running) break;
+      if (outcome === 'restart' || outcome === 'failed') continue; // 'failed' has already waited
+      if (outcome === 'live' && Date.now() - started >= 1000) this.attempt = 0;
+      let delay = this.backoff();
+      if (outcome === 'busy') delay = Math.max(delay, BUSY_WAIT_MS);
+      if (outcome === 'rejected') delay = Math.max(delay, 1000);
+      await this.sleep(delay);
     }
   }
 
-  // One connection: probe with ListTriggerableActions, then stream until it ends.
-  async session(host, port, pass) {
+  // One connection: probe with ListTriggerableActions, then stream until it ends. Resolves
+  // 'live' (frames came), 'ended' (the stream ended before any frame), 'busy', 'rejected'
+  // (the game refused the passphrase), 'failed' (the probe failed and the wait is done) or
+  // 'restart' (the settings changed meanwhile).
+  async session(host, port, pass, generation) {
     const client = new v1.GameTelemetryService(`${host}:${port}`, grpc.credentials.createInsecure(), {
       'grpc.max_receive_message_length': MAX_MESSAGE_BYTES,
       'grpc.enable_retries': 0,
     });
     const metadata = new grpc.Metadata();
     metadata.set('authorization', `Bearer ${pass.passphrase}`);
+    const stale = () => generation !== this.generation || !this.running;
 
     try {
       const res = await unary(client, 'ListTriggerableActions', {}, metadata);
+      if (stale()) {
+        client.close();
+        return 'restart';
+      }
       this.actions = new Map(
         (res.actions || []).map((a) => [a.action_name, { category: a.category || '', holdable: !!a.holdable }]),
       );
@@ -250,53 +311,85 @@ class Telemetry extends EventEmitter {
       log.info('telemetry: game lists', this.actions.size, 'actions');
     } catch (err) {
       client.close();
+      if (stale()) return 'restart';
       await this.handleRpcError(err, pass);
-      return false;
+      return 'failed';
     }
 
     this.client = client;
     this.metadata = metadata;
-    const live = await new Promise((resolve) => {
+    this.resetSession();
+    const result = await new Promise((resolve) => {
       let gotFrame = false;
+      let done = false;
+      const finish = (err) => {
+        if (done) return;
+        done = true;
+        resolve({ gotFrame, err });
+      };
       const stream = client.TelemetryStream({}, metadata);
       this.stream = stream;
       stream.on('data', (frame) => {
         gotFrame = true;
         this.onFrame(frame);
       });
-      stream.on('error', (err) => {
-        if (err.code !== grpc.status.CANCELLED) log.warn('telemetry: stream ended', codeName(err.code), err.details || '');
-        if (err.code === grpc.status.UNAUTHENTICATED) {
-          this.forgetPassphrase();
-          this.setStatus('bad-passphrase', pass.source);
-        }
-        resolve(gotFrame);
-      });
-      stream.on('end', () => resolve(gotFrame));
+      stream.on('error', (err) => finish(err));
+      stream.on('end', () => finish(null));
     });
     this.closeSession();
-    if (this.state.state === 'live' || this.state.state === 'stale') this.setStatus('connecting', 'reconnecting');
-    return live;
+    this.deadSince = 0;
+    const code = result.err ? result.err.code : null;
+    if (result.err && code !== grpc.status.CANCELLED) log.warn('telemetry: stream ended', codeName(code), result.err.details || '');
+    if (stale()) return 'restart';
+    if (code === grpc.status.UNAUTHENTICATED) {
+      // Regenerate in the game closes streams this way; the old passphrase won't work again.
+      this.rejectPassphrase(pass);
+      return 'rejected';
+    }
+    if (this.isLive()) this.setStatus('connecting', 'reconnecting');
+    if (code === grpc.status.RESOURCE_EXHAUSTED) return 'busy';
+    if (result.gotFrame) return 'live';
+    if (code === grpc.status.UNAVAILABLE) this.setStatus('waiting', result.err.details || '');
+    return 'ended';
+  }
+
+  rejectPassphrase(pass) {
+    this.rejected = pass.passphrase;
+    this.forgetPassphrase();
+    this.setStatus('bad-passphrase', pass.source);
   }
 
   async handleRpcError(err, pass) {
     const code = err && err.code;
     if (code === grpc.status.UNAUTHENTICATED) {
-      this.forgetPassphrase();
-      this.setStatus('bad-passphrase', pass.source);
-      await this.sleep(pass.source === 'settings' ? 15000 : 8000);
+      this.rejectPassphrase(pass);
+      await this.sleep(1000);
     } else if (code === grpc.status.RESOURCE_EXHAUSTED) {
       this.setStatus('connecting', 'busy');
-      await this.sleep(1500);
-    } else if (code === grpc.status.UNAVAILABLE) {
+      await this.sleep(BUSY_WAIT_MS);
+    } else if (code === grpc.status.UNAVAILABLE || code === grpc.status.DEADLINE_EXCEEDED) {
       // The port answers but the game isn't ready, or it has no passphrase yet.
-      this.setStatus('waiting', err.details || '');
+      this.setStatus('waiting', (err && err.details) || '');
       await this.sleep(this.backoff());
     } else {
       log.warn('telemetry: probe failed', codeName(code), err && err.details);
-      this.setStatus('error', codeName(code));
+      this.setStatus('error', code === grpc.status.UNIMPLEMENTED ? 'not the game' : codeName(code));
       await this.sleep(this.backoff());
     }
+  }
+
+  // A new connection is a new client: the game sends the contract details again, and the
+  // frame numbers start over.
+  resetSession() {
+    const now = Date.now();
+    this.lastSeq = null;
+    this.freshAt = now;
+    this.frameAt = now;
+    this.contract = null;
+    this.contractRevision = null;
+    this.deadSince = 0;
+    this.healthWasZero = false;
+    this.qt = { previous: null, etaSeen: false };
   }
 
   closeSession() {
@@ -320,41 +413,91 @@ class Telemetry extends EventEmitter {
   }
 
   onFrame(frame) {
+    const now = Date.now();
+    this.frameAt = now;
     this.frame = frame;
-    this.frameAt = Date.now();
 
-    const tracked = frame.actor && frame.actor.state && frame.actor.state.tracked_contract;
-    if (!frame.actor) {
-      // No player yet (loading, menu): keep the last contract.
-    } else if (!tracked) {
+    // The game sends its last frame again while it builds no new one (a frozen game). The
+    // header numbers each frame, so a number that holds still is a frozen stream.
+    const header = frame.header || {};
+    const seq = typeof header.sequence === 'number' ? header.sequence : null;
+    const repeat = seq !== null && seq === this.lastSeq;
+    if (!repeat) {
+      this.lastSeq = seq;
+      this.freshAt = now;
+    }
+    if (!inPlay(frame)) this.freshAt = now;
+
+    if (!repeat) {
+      if (typeof header.game_time_unix_ms === 'number' && header.game_time_unix_ms > 0) this.clockOffset = header.game_time_unix_ms - now;
+      this.absorbContract(frame);
+      this.absorbLife(frame, now);
+      this.absorbQuantum(frame);
+    }
+
+    if (this.state.state !== 'live' && now - this.freshAt <= STALE_AFTER_MS) this.setStatus('live');
+    this.emit('frame', frame);
+  }
+
+  // The game sends a contract's details once per revision: keep the last ones received.
+  absorbContract(frame) {
+    const actor = frame.actor;
+    if (!actor) return; // no player character right now (loading, menus): keep the last contract
+    const tracked = actor.state && actor.state.tracked_contract;
+    if (!tracked || !tracked.revision) {
       this.contract = null;
       this.contractRevision = null;
     } else if (tracked.details) {
       this.contract = tracked.details;
-      this.contractRevision = tracked.revision ?? 0;
+      this.contractRevision = tracked.revision;
     }
+  }
 
+  absorbLife(frame, now) {
     const events = (frame.events && frame.events.events) || [];
     for (const event of events) {
       const type = shortEnum(event.type, 'GAME_EVENT_TYPE_');
-      if (type === 'ACTOR_DEAD') this.dead = true;
-      else if (type === 'ACTOR_SPAWN' || type === 'ACTOR_RESPAWN') this.dead = false;
+      if (type === 'ACTOR_DEAD') this.deadSince = now;
+      else if (type === 'ACTOR_SPAWN' || type === 'ACTOR_RESPAWN') this.deadSince = 0;
       this.emit('event', type);
     }
+    // Health reaching zero is a death too, and health coming back a revival.
+    const health = frame.actor && frame.actor.vitals && frame.actor.vitals.health;
+    if (health && typeof health.max === 'number' && health.max > 0) {
+      const zero = !(typeof health.current === 'number' && health.current > 0);
+      if (zero && !this.healthWasZero) this.deadSince = this.deadSince || now;
+      else if (!zero && this.healthWasZero) this.deadSince = 0;
+      this.healthWasZero = zero;
+    }
+  }
 
-    if (this.state.state !== 'live') this.setStatus('live');
-    this.emit('frame', frame);
+  // Whether the game has given an arrival time during this jump: when it goes away again,
+  // the jump is over.
+  absorbQuantum(frame) {
+    const v = frame.vehicle && frame.vehicle.state;
+    const q = v && v.quantum_travel;
+    const state = q ? shortEnum(q.state, 'QUANTUM_TRAVEL_STATE_') : null;
+    if (state === 'TRAVELING') {
+      if (this.qt.previous !== 'TRAVELING') this.qt = { previous: 'TRAVELING', etaSeen: false };
+      if (typeof q.eta_seconds === 'number') this.qt.etaSeen = true;
+    } else {
+      this.qt = { previous: state, etaSeen: false };
+    }
   }
 
   checkStale() {
+    const now = Date.now();
+    if (this.deadSince && now - this.deadSince > DEAD_TIMEOUT_MS) this.deadSince = 0;
     if (!this.isLive()) return;
-    const age = Date.now() - this.frameAt;
+    const age = now - this.frameAt;
     if (age > DROP_AFTER_MS && this.stream) {
       log.warn('telemetry: no frames for', age, 'ms; reconnecting');
       this.closeSession();
-    } else if (age > STALE_AFTER_MS && this.state.state === 'live') {
-      this.setStatus('stale');
+      return;
     }
+    const stale = age > STALE_AFTER_MS || now - this.freshAt > STALE_AFTER_MS;
+    if (stale && this.state.state === 'live') this.setStatus('stale');
+    else if (!stale && this.state.state === 'stale') this.setStatus('live');
   }
 
   // Sends one game action. Only ever called from a key press.
@@ -387,4 +530,4 @@ class Telemetry extends EventEmitter {
   }
 }
 
-module.exports = { Telemetry, shortEnum, tcpOpen, PROTO_OPTIONS, packageDefinition, v1 };
+module.exports = { Telemetry, shortEnum, inPlay, tcpOpen, PROTO_OPTIONS, packageDefinition, v1, STALE_AFTER_MS };
