@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wizardly Flight Deck settings</title>
+  <link rel="stylesheet" href="pi.css" />
+</head>
+<body>
+  <div class="sdpi-wrapper" id="app">
+    <section id="key-section">
+      <h2 id="key-title">Key</h2>
+      <p class="note" id="key-about"></p>
+
+      <!-- Ship Status, Ship Switch, Readout, Warning Lights: what the key shows -->
+      <div class="row" id="row-field" hidden>
+        <label for="field" id="field-label">Show</label>
+        <select id="field"></select>
+      </div>
+      <p class="note" id="field-note" hidden></p>
+
+      <!-- Quantum Drive and Master Mode: what a press does -->
+      <div class="row" id="row-press" hidden>
+        <label for="press">When pressed</label>
+        <select id="press"></select>
+      </div>
+
+      <!-- Game Action -->
+      <div id="game-action" hidden>
+        <div class="row">
+          <label for="gameAction">Game action</label>
+          <select id="gameAction"></select>
+        </div>
+        <div class="row" id="row-custom" hidden>
+          <label for="customAction">Action name</label>
+          <input id="customAction" type="text" spellcheck="false" placeholder="for example v_flightready" />
+        </div>
+        <div class="row">
+          <label for="label">Key label</label>
+          <input id="label" type="text" maxlength="24" placeholder="" />
+        </div>
+        <div class="row" id="row-hold" hidden>
+          <label for="holdMs">Hold in game</label>
+          <select id="holdMs">
+            <option value="0">No, just tap</option>
+            <option value="500">0.5 seconds</option>
+            <option value="1000">1 second</option>
+            <option value="2000">2 seconds</option>
+            <option value="3000">3 seconds</option>
+            <option value="5000">5 seconds</option>
+            <option value="10000">10 seconds</option>
+          </select>
+        </div>
+        <p class="note warn" id="confirm-note" hidden>For safety, hold this key for 1.5 seconds to send it. A quick tap does nothing.</p>
+        <p class="note" id="list-note"></p>
+      </div>
+    </section>
+
+    <section id="link-section">
+      <h2>Game link</h2>
+      <div class="status" id="status">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">Waiting for the plugin…</span>
+      </div>
+      <div class="help" id="help" hidden></div>
+
+      <div class="row">
+        <label for="passphrase">Passphrase</label>
+        <div class="inline">
+          <input id="passphrase" type="password" spellcheck="false" autocomplete="off" maxlength="128" placeholder="Found automatically" />
+          <button type="button" id="show-pass" class="small">Show</button>
+        </div>
+      </div>
+      <p class="note">Leave this blank. The plugin reads the passphrase from your game settings by itself. Paste one here only if the Game Link key says it can't find it.</p>
+
+      <details id="advanced">
+        <summary>Advanced</summary>
+        <div class="row">
+          <label for="port">Port</label>
+          <input id="port" type="text" inputmode="numeric" maxlength="5" placeholder="2942" />
+        </div>
+        <div class="row">
+          <label for="gameFolder">Game folder</label>
+          <input id="gameFolder" type="text" spellcheck="false" placeholder="C:\Program Files\Roberts Space Industries\StarCitizen" />
+        </div>
+        <p class="note">Only needed if you installed Star Citizen somewhere unusual and the plugin can't find your passphrase.</p>
+        <div class="row check">
+          <input id="debugLog" type="checkbox" />
+          <label for="debugLog">Write a detailed log (for bug reports)</label>
+        </div>
+      </details>
+
+      <div class="buttons">
+        <button type="button" id="retry">Retry link</button>
+      </div>
+    </section>
+
+    <section class="about">
+      <p>Wizardly Flight Deck <span id="version"></span>. Unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. It only talks to the game on this PC and sends nothing anywhere else.</p>
+    </section>
+  </div>
+
+  <script src="pi-data.js"></script>
+  <script src="pi.js"></script>
+</body>
+</html>

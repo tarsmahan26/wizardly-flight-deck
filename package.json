@@ -1,0 +1,27 @@
+{
+  "name": "wizardly-flight-deck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unofficial Stream Dock (VSD Craft) plugin that shows live Star Citizen ship telemetry on your keys.",
+  "license": "MIT",
+  "scripts": {
+    "proto": "node scripts/gen-descriptor.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/unit/*.test.js",
+    "e2e": "node --test --test-concurrency=1 test/e2e/*.test.js",
+    "preview": "node scripts/preview.mjs fonts preview && node scripts/layout-doc.mjs",
+    "docs": "node scripts/layout-doc.mjs"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "jsdom": "^26.1.0",
+    "protobufjs-cli": "^2.7.1"
+  }
+}

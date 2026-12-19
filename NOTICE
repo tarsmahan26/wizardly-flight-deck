@@ -1,0 +1,26 @@
+Wizardly Flight Deck
+Copyright (c) 2026 Wizardly Gaming
+
+This project is unofficial and independent. It is neither endorsed nor
+supported by Roberts Space Industries or Cloud Imperium Games.
+
+Star Citizen(R), Roberts Space Industries(R) and Cloud Imperium(R) are
+registered trademarks of Cloud Imperium Rights LLC. They are used here only to
+say which game this tool works with.
+
+What is covered by which licence
+--------------------------------
+- The plugin's own code, artwork and documentation: MIT, see LICENSE.
+- proto/sc/game/telemetry/v1/api.proto and types.proto, and the telemetry
+  descriptor generated from them (src/telemetry.descriptor.json, bundled into
+  plugin/index.js): taken unchanged from Cloud Imperium's Star Citizen SDK
+  (https://github.com/cig-oss/starcitizen-sdk, release sc-5.0.4) and used under
+  the Star Citizen Developer Terms and Licence, see
+  LICENSES/LicenseRef-StarCitizen-Developer-Terms.txt. The only change is the
+  format: the plugin carries them as a JSON descriptor instead of .proto text.
+- Bundled open source packages (gRPC, protobuf.js, ws and their dependencies):
+  their own licences, see THIRD-PARTY-NOTICES.txt in the plugin folder.
+
+Under the Star Citizen Developer Terms this tool is free and non-commercial,
+works only with Star Citizen, uses no Cloud Imperium art, icons or fonts, and
+sends a game action only when the player presses a key.
