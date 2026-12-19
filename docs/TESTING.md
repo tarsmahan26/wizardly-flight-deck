@@ -1,6 +1,6 @@
 # How Wizardly Flight Deck is tested
 
-The automated checks below run against stand-ins: a fake VSD Craft, a fake game and the mock game server from CIG's Star Citizen SDK. On Dec 19, 2026, v0.1.2 was also installed on a real Stream Dock M18 in VSD Craft and linked to the live game, and it worked. Reports from other setups are welcome on GitHub Issues.
+The automated checks below run against stand-ins: a fake VSD Craft, a fake game and the mock game server from CIG's Star Citizen SDK. On Dec 19, 2026, v0.1.2 was also installed on a real Stream Dock M18 in VSD Craft and linked to the live game, and it worked. Reports from other setups are welcome on [GitHub Issues](https://github.com/tarsmahan26/wizardly-flight-deck/issues).
 
 ## Tests in this repository
 

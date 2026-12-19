@@ -15,7 +15,7 @@ It reads the game's own Telemetry API (added in Star Citizen Alpha 5.0), so the 
 
 ## Install
 
-1. Download `WizardlyFlightDeck-<version>.zip` from the Releases page.
+1. Download `WizardlyFlightDeck-<version>.zip` from the [Releases page](https://github.com/tarsmahan26/wizardly-flight-deck/releases).
 2. Open VSD Craft's plugins folder: press `Win + R`, type `%APPDATA%\HotSpot\StreamDock\plugins` and press Enter. (In VSD Craft, **Settings**, **General**, **Open the application folder** gets you to the folder that holds `plugins` too.)
 3. Quit VSD Craft: right-click its icon in the system tray, by the clock, then choose Exit.
 4. Double-click the downloaded zip to open it. Inside is a folder named `com.wizardlygaming.streamdock.flightdeck.sdPlugin`. Drag that folder into the plugins folder. Don't use **Extract All**, as it wraps everything in one more folder.
@@ -86,7 +86,7 @@ See [docs/LAYOUT.md](docs/LAYOUT.md) for every key and its setting. The M18's ke
 
 ## Support and privacy questions
 
-Open an issue on this project's GitHub Issues page. Please attach `plugin\log\flightdeck.log` for bug reports, with **Write a detailed log** turned on in the key settings.
+Open an issue on this project's [GitHub Issues page](https://github.com/tarsmahan26/wizardly-flight-deck/issues). Please attach `plugin\log\flightdeck.log` for bug reports, with **Write a detailed log** turned on in the key settings.
 
 ## Building from source
 
