@@ -1,6 +1,6 @@
 # How Wizardly Flight Deck is tested
 
-Everything here runs against stand-ins: a fake VSD Craft, a fake game and the mock game server from CIG's Star Citizen SDK. As of v0.1.2 the plugin has **not yet been run on a real Stream Dock, in the real VSD Craft or against the real game**. Reports from real setups are welcome on GitHub Issues.
+The automated checks below run against stand-ins: a fake VSD Craft, a fake game and the mock game server from CIG's Star Citizen SDK. On Dec 19, 2026, v0.1.2 was also installed on a real Stream Dock M18 in VSD Craft and linked to the live game, and it worked. Reports from other setups are welcome on GitHub Issues.
 
 ## Tests in this repository
 
@@ -24,8 +24,9 @@ Run `npm install` and `npm run build` first.
 - `npm run leak`: the plugin's memory stayed flat over 2 hours of frames (+0.01 MB) and 1,000 reconnects (+0.00 MB). With the optimizing compiler on, the only growth is Node's own compiled code, under 1 KB a reconnect, which heap snapshots confirm holds no plugin data.
 - The settings panel in Chrome 158 for all 9 key types and 12 link states: what it shows, what it saves (including while VSD Craft sends settings mid-edit), the port box, Show/Hide and Retry link. No script errors.
 
-## Not covered yet
+## Not confirmed yet
 
-- A real Stream Dock M18 on Windows with VSD Craft. Wine would not start in the test machine, so the Windows-only code was tested with Windows behaviour simulated.
-- The real game: whether the speed matches the HUD, whether Ship Switch keys follow the game, and how the game reports a switch the pilot can't use.
-- How VSD Craft and the M18 keep up with a page of live keys. The plugin sends a key at most 10 pictures a second, about 28 a second for a busy page.
+- Other Windows setups. Beyond the first real run, the Windows-only code (finding the game, its profile and the passphrase) was tested with Windows behaviour simulated, as Wine would not start in the test machine.
+- Stream Dock models other than the M18.
+- In the live game: that the speed matches the HUD in every ship, that every Ship Switch follows the game, and how the game reports a switch the pilot can't use.
+- How VSD Craft and the M18 keep up with a page of live keys over a long session. The plugin sends a key at most 10 pictures a second, about 28 a second for a busy page.
